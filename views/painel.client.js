@@ -19,7 +19,7 @@ const ACTS={
   toggle:t=>toggle(t.dataset.key), delProd:t=>delProd(t.dataset.key,t.dataset.nome),
   backFrom:t=>{backFrom=Number(t.dataset.id);}, deliver:t=>deliver(Number(t.dataset.id)),
   payNow:t=>payNow(Number(t.dataset.id),t), approveNow:t=>approveNow(Number(t.dataset.id),t), approveCar:t=>approveCar(Number(t.dataset.id),t), verifyPay:t=>verifyPay(Number(t.dataset.id),t),
-  unblock:t=>unblock(Number(t.dataset.id)), refundNow:t=>refundNow(Number(t.dataset.id),t), recheck:t=>recheck(Number(t.dataset.id),t),
+  block:t=>block(Number(t.dataset.id)), unblock:t=>unblock(Number(t.dataset.id)), refundNow:t=>refundNow(Number(t.dataset.id),t), recheck:t=>recheck(Number(t.dataset.id),t),
 };
 const CHANGES={loadRep:()=>loadRep(), cupPlano:()=>cupPlano(), cupTmode:()=>cupTmode()};
 document.addEventListener('click',function(e){
@@ -81,6 +81,7 @@ function card(o){
     '⚠ Conferência falhou: '+esc(ck.motivo))+
     ' <button class="rechk" data-act="recheck" data-id="'+o.id+'">conferir de novo</button></div>';
   const risk=(o.risk&&o.risk.length)?'<div class="risk"><b>⚠ Revisar antes de entregar</b>'+o.risk.map(function(r){return '<span>· '+esc(r)+'</span>';}).join('')+'</div>':'';
+  const blk=o.blocked?'':'<div class="refrow"><button class="lnk" data-act="block" data-id="'+o.id+'">🚫 bloquear cliente</button></div>';
   return `<div class="card${NEWS.has(o.id)?' new':''}">
     <div class="chead"><span class="bdg ${o.status}">${BADGE[o.status]}</span>${NEWS.has(o.id)?'<span class="newtag">NOVO</span>':''}${waitTag(o)}${NOST.has(o.id)?'<span class="nost">SEM STARS</span>':''}<span class="oid">#${o.id}</span></div>
     <div class="body">
@@ -93,7 +94,7 @@ function card(o){
       <div class="price"><div class="v mono">${brl(o.cents)}</div><div class="s">${o.stars}★ Stars</div></div>
     </div>
     ${tl.length?`<div class="times">${tl.map(t=>'<span>'+esc(t)+'</span>').join('')}</div>`:''}
-    ${chk}${apb}${rf}${risk}${acts}
+    ${chk}${apb}${rf}${risk}${acts}${blk}
   </div>`;
 }
 function render(){
@@ -432,6 +433,11 @@ async function recheck(id,btn){
   btn.disabled=true;btn.textContent='conferindo…';
   try{await api('/api/admin/orders/'+id+'/check',{method:'POST'});}catch(e){alert(e.message);}
   refreshOrders(false);
+}
+async function block(id){
+  if(!confirm('Bloquear o cliente do pedido #'+id+' (ID, e-mail, aparelho e conta que pagou)? Ele não poderá mais comprar na loja.'))return;
+  try{await api('/api/admin/orders/'+id+'/block',{method:'POST'});refreshOrders(false);}
+  catch(e){alert(e.message);}
 }
 async function unblock(id){
   if(!confirm('Desbloquear o cliente do pedido #'+id+' (ID, e-mail, aparelho e conta que pagou)? Ele volta a poder comprar.'))return;

@@ -63,6 +63,30 @@ test('checagem diária: avisa cada movimento fora da rotina uma vez só', async 
   } finally { fs.rmSync(raiz, { recursive: true, force: true }); }
 });
 
+test('extrato: denúncia/MED bloqueia o comprador uma vez por pagamento (mesmo resolvida a favor)', async () => {
+  const db = banco();
+  const cfg = new Map();
+  const disputas = [];
+  let pedidos = 0;
+  const fetchFn = async (url, o = {}) => {
+    if (o.method === 'POST') { pedidos++; return new Response('{"id":1}', { status: 202 }); }
+    if (url.endsWith('/list')) return new Response(JSON.stringify([{ file_name: 'velho.csv', status: 'enabled' }, ...(pedidos ? [{ file_name: 'x' + pedidos + '.csv', status: 'enabled' }] : [])]));
+    return new Response(CSV);
+  };
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-extrato-'));
+  const ex = initExtratoMp({ env: { MP_ACCESS_TOKEN: 't' }, db, tgSend: () => {}, onDisputa: (m) => disputas.push(m),
+    getSetting: (k, d) => cfg.get(k) ?? d, setSetting: (k, v) => cfg.set(k, String(v)), fetchFn, raiz });
+  try {
+    let r = await ex.checarExtrato({ esperaMs: 1000, passoMs: 1 });
+    assert.equal(r.disputas, 1);                       // a retenção (débito + crédito) é 1 pagamento
+    assert.equal(disputas.length, 1);
+    assert.equal(disputas[0].pagamento, '188912052525');
+    assert.deepEqual(disputas[0].origem.pedidos, [178, 179]);
+    r = await ex.checarExtrato({ esperaMs: 1000, passoMs: 1 });  // mesmo extrato de novo: não bloqueia de novo
+    assert.equal(r.disputas, 0); assert.equal(disputas.length, 1);
+  } finally { fs.rmSync(raiz, { recursive: true, force: true }); }
+});
+
 test('extrato: sem arquivo novo (o MP não repete o mesmo período), usa o pronto que cobre os dias pedidos', () => {
   const lista = [{ file_name: 'r-150128.csv', status: 'enabled', begin_date: '2026-11-12T03:00:00Z', end_date: '2026-11-20T02:59:59Z' },
     { file_name: 'r-152555.csv', status: 'enabled', begin_date: '2026-11-16T03:00:00Z', end_date: '2026-11-20T02:59:59Z' }];

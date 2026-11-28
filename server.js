@@ -244,7 +244,7 @@ function blockReasonCarrinho(itens, d, gameId) {
 const maxPriceCents = () => Math.max(0, ...Object.values(PRODUCTS).filter((p) => p.ativo).map((p) => p.cents || 0));
 // ---- Mercado Pago: antifraude, reembolso e sincronização do pagamento: src/mercadopago.js ----
 // (notifyPaid/tgAviso/refundKb/orderEv/avisoFaixa/brlTxt são declarados mais abaixo: vão como funções que repassam)
-const { RISK, lc, fp, isBlocked, orderBlocked, unblockClient, paid24, riskOf, podeReembolsar, reembolsar, _setRefundCaller, bloqAuto, syncPayment } = initMercadoPago({ env, MP_URL, db, findOrder, mpHeaders, chkOf: (o) => chkOf(o),
+const { RISK, lc, fp, isBlocked, orderBlocked, blockClient, unblockClient, paid24, riskOf, podeReembolsar, reembolsar, _setRefundCaller, bloqAuto, syncPayment } = initMercadoPago({ env, MP_URL, db, findOrder, mpHeaders, chkOf: (o) => chkOf(o),
   brlTxt: (c) => brlTxt(c), notifyPaid: (o) => notifyPaid(o), tgAviso: (...a) => tgAviso(...a), refundKb: (o) => refundKb(o),
   orderEv: (...a) => orderEv(...a), avisoFaixa: (o) => avisoFaixa(o), maxPriceCents: () => maxPriceCents(), emailCarrinho: (cid) => emailCarrinho(cid) });
 const brlTxt = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -586,7 +586,7 @@ function painelOrders() {
       ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null,
       canPay: o.status === 'paid' ? canAutopay(o) : null,
       canApprove: o.status === 'paid' ? canApprove(o) : false, approved: !!o.approved_at,
-      blocked: ['cancelled', 'reversed'].includes(o.status) && o.paid_at ? orderBlocked(o) : false,
+      blocked: orderBlocked(o),
       refundable: podeReembolsar(o), refund: o.refund_state || null,
       car: ids ? { id: o.carrinho_id, pos: ids.indexOf(o.id) + 1, n: ids.length, aprov: aprov[o.carrinho_id] || 0 } : null,
     };
@@ -597,7 +597,13 @@ rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autop
 // fiscal (Fase 1): compras de USDT, USDT gasto em Stars, relatório mensal — só painel, nada visível ao cliente
 const { fiscalTick, _setCotacao } = initFiscal({ env, db, app, admin, guard, tgSend, getSetting, setSetting, refreshStarCost });
 // extrato do Mercado Pago: às 8h30 procura retenção/devolução/contestação dos últimos 3 dias (src/extrato-mp.js)
-const { checarExtrato, extratoTick } = initExtratoMp({ env, db, tgSend, getSetting, setSetting });
+const { checarExtrato, extratoTick } = initExtratoMp({ env, db, tgSend, getSetting, setSetting,
+  // denúncia/MED no extrato → bloqueia o comprador, mesmo que o MP decida a nosso favor (evita nova tentativa de golpe)
+  onDisputa: (m) => {
+    const ids = m.origem?.pedidos || [];
+    for (const id of ids) { const o = db.prepare('SELECT * FROM orders WHERE id=?').get(id); if (o && !orderBlocked(o)) blockClient(o, `denúncia/MED no Mercado Pago (pagamento ${m.pagamento})`); }
+    if (ids.length) tgSend(`🚫 Denúncia no Mercado Pago → cliente bloqueado\npagamento ${m.pagamento} · pedido${ids.length > 1 ? 's' : ''} ${ids.map((x) => '#' + x).join(', ')} · ${m.origem?.conta} · ID ${m.origem?.gameId}\nBloqueados: ID, e-mail, aparelho e conta que pagou (mesmo que o MP devolva o valor). Desbloqueie no painel se for engano.`, 'alertas').catch(() => {});
+  } });
 app.post('/api/admin/orders/:id/check', admin, async (req, res) => {
   if (!guard(req, res)) return;
   if (!chkOn()) return res.status(400).json({ error: 'Conta de usuário não configurada.' });
@@ -796,6 +802,17 @@ app.post('/api/admin/autopay', admin, (req, res) => {
   setSetting('autopay', mode);
   setSetting('autopay_pausa', '');   // o operador decidiu o modo: encerra a pausa automática
   res.json({ on: autopayOn(), mode: autopayMode() });
+});
+app.post('/api/admin/orders/:id/block', admin, (req, res) => {
+  if (!guard(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o) return res.status(404).json({ error: 'Pedido não encontrado.' });
+  const motivo = String(req.body?.motivo || '').slice(0, 80) || 'bloqueio manual pelo painel';
+  if (!orderBlocked(o)) {
+    blockClient(o, motivo);
+    tgSend(`🚫 Cliente bloqueado pelo painel — pedido #${o.id}\n${o.prod_nome || o.product} · ${o.nickname} · ID ${o.game_id}\nBloqueados: ID, e-mail, aparelho e conta que pagou. Motivo: ${motivo}. Desbloqueie no card do pedido se for engano.`, 'pedidos').catch(() => {});
+  }
+  res.json({ ok: true, blocked: true });
 });
 app.post('/api/admin/orders/:id/unblock', admin, (req, res) => {
   if (!guard(req, res)) return;

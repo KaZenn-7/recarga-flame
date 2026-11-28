@@ -1,7 +1,7 @@
 // Antifraude: revisão, tetos, bloqueios (ID, e-mail, aparelho, conta, IP) e limites em 24h.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setupStore, mock, tgSent, tgCalls, base, db, riskOf, _setRefundCaller, RISK, freshIP, postJ, adm, pedir, pagar, webhookMP, pagadorX, lastCall } from './helpers.js';
+import { setupStore, mock, tgSent, tgCalls, base, db, riskOf, _setRefundCaller, RISK, freshIP, postJ, adm, pedir, pagar, webhookMP, pagadorX, lastCall, COOKIE } from './helpers.js';
 
 setupStore();
 
@@ -193,4 +193,33 @@ test('1ª compra: só o item mais caro (preço de tabela) vai para revisão', as
   assert.ok(r('262602').some((x) => /primeira compra/.test(x)));
   assert.ok(r('262603').some((x) => /primeira compra/.test(x)));
   db.exec("DELETE FROM orders WHERE game_id IN ('262601','262602','262603')");
+});
+
+test('bloqueio manual pelo painel: botão bloqueia o comprador; sem denúncia; recusa no checkout', async () => {
+  mock.approve = true;
+  const { token, id } = await (await pedir('c1000', '343401', 'manualblk@x.com')).json();
+  await pagar(token);
+  // antes: não bloqueado
+  let o = (await (await adm('GET', '/api/admin/orders')).json()).find((x) => x.id === id);
+  assert.equal(o.blocked, false);
+  // precisa do guard (x-painel) mesmo com sessão válida: sem o cabeçalho, 403
+  assert.equal((await fetch(base + '/api/admin/orders/' + id + '/block', { method: 'POST', headers: { Cookie: COOKIE } })).status, 403);
+  const nT = tgSent.length;
+  const r = await adm('POST', '/api/admin/orders/' + id + '/block', { motivo: 'reembolso fora dos Termos' });
+  assert.equal(r.status, 200); assert.equal((await r.json()).blocked, true);
+  assert.match(tgSent.at(-1).text, new RegExp('🚫 Cliente bloqueado pelo painel — pedido #' + id));
+  assert.match(tgSent.at(-1).text, /reembolso fora dos Termos/);
+  // painel mostra bloqueado; checkout do mesmo ID e do mesmo e-mail é recusado
+  o = (await (await adm('GET', '/api/admin/orders')).json()).find((x) => x.id === id);
+  assert.equal(o.blocked, true);
+  assert.equal((await pedir('c1000', '343401', 'novo@x.com')).status, 403);
+  assert.equal((await pedir('c1000', '343402', 'manualblk@x.com')).status, 403);
+  // bloquear de novo (já bloqueado): não envia aviso novo
+  const nT2 = tgSent.length;
+  assert.equal((await adm('POST', '/api/admin/orders/' + id + '/block')).status, 200);
+  assert.equal(tgSent.length, nT2);
+  // desbloqueia e volta a comprar
+  assert.equal((await adm('POST', '/api/admin/orders/' + id + '/unblock')).status, 200);
+  assert.equal((await pedir('c1000', '343401', 'manualblk@x.com')).status, 200);
+  assert.ok(nT < tgSent.length);
 });

@@ -15,6 +15,8 @@ const NOMES = {
   refund: 'devolução ao pagador', chargeback: 'contestação (chargeback)', mediation: 'mediação', dispute: 'disputa',
 };
 export const nomeMov = (d) => NOMES[d] || d;
+// movimentos que indicam denúncia/contestação do cliente → bloquear o comprador, mesmo que o MP decida a nosso favor
+export const DISPUTAS = new Set(['reserve_for_debt_payment', 'reserve_for_dispute', 'chargeback', 'mediation', 'dispute']);
 
 // CSV do relatório → [{ DATE, SOURCE_ID, DESCRIPTION, NET_CREDIT_AMOUNT, NET_DEBIT_AMOUNT, … }]
 export function lerCsv(txt) {
@@ -97,7 +99,7 @@ export function guardar(nome, txt, raiz = process.cwd()) {
 // O MP leva de 3 min a ~2h30 para gerar (20–23/11/2026 passou de 30 min e a checagem desistia). Por isso o tick não
 // espera: pede, guarda o pedido em settings (extrato_pedido, sobrevive a restart) e consulta a lista a cada 5 min por até 8 h.
 export const PASSO_MS = 5 * 60_000, DESISTE_MS = 8 * 3600_000;
-export function initExtratoMp({ env, db, tgSend, getSetting, setSetting, fetchFn = fetch, raiz = process.cwd() }) {
+export function initExtratoMp({ env, db, tgSend, getSetting, setSetting, onDisputa = () => {}, fetchFn = fetch, raiz = process.cwd() }) {
   const api = mpRelatorio(env.MP_ACCESS_TOKEN, fetchFn);
   const hojeSP = (agora = Date.now()) => new Date(agora - 3 * 3600_000).toISOString().slice(0, 10);
   let rodando = null;
@@ -119,14 +121,24 @@ export function initExtratoMp({ env, db, tgSend, getSetting, setSetting, fetchFn
   async function processar(nome) {
     const txt = await api.baixar(nome);
     guardar(nome, txt, raiz);
+    const movs = incomuns(lerCsv(txt), db);
     const vistos = new Set(JSON.parse(getSetting('extrato_vistos', '[]')));
-    const novos = incomuns(lerCsv(txt), db).filter((m) => !vistos.has(m.chave));
+    const novos = movs.filter((m) => !vistos.has(m.chave));
     for (const m of novos) {
       tgSend(`🏦 Movimento fora da rotina no Mercado Pago\n${textoMov(m)}${m.debito ? '\nSe for denúncia/MED: o valor fica retido até a análise; a prova de entrega está no pedido.' : ''}`, 'alertas');
       vistos.add(m.chave);
     }
     setSetting('extrato_vistos', JSON.stringify([...vistos].slice(-500)));
-    return { arquivo: nome, novos: novos.length };
+    // bloqueio por denúncia: 1 vez por pagamento (a denúncia gera várias linhas e reaparece por ~3 dias no extrato)
+    const tratadas = new Set(JSON.parse(getSetting('extrato_disputas', '[]')));
+    const porPag = new Map();
+    for (const m of movs) if (DISPUTAS.has(String(m.tipo)) && m.origem && m.pagamento && !tratadas.has(String(m.pagamento)) && !porPag.has(String(m.pagamento))) porPag.set(String(m.pagamento), m);
+    for (const m of porPag.values()) {
+      try { onDisputa(m); } catch (e) { console.error('bloqueio por denúncia:', e.message); }
+      tratadas.add(String(m.pagamento));
+    }
+    if (porPag.size) setSetting('extrato_disputas', JSON.stringify([...tratadas].slice(-500)));
+    return { arquivo: nome, novos: novos.length, disputas: porPag.size };
   }
   // 1 passo por chamada (o servidor chama a cada minuto): pedir → consultar a cada 5 min → baixar e avisar → dia feito
   function extratoTick(agora = new Date()) {
