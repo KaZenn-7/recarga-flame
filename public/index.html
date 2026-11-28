@@ -285,6 +285,7 @@ input:focus{outline:0;border-color:#45454c}
       <div class="line hide" id="rdesc"><span class="k">Cupom <b id="rdcode" style="color:var(--txt)"></b></span><span class="v mono" id="rdval" style="color:var(--green)"></span></div>
       <div class="line hide" id="rtot"><span class="k">Total · um Pix só</span><span class="v big mono" id="rtotal"></span></div>
     </div>
+    <p class="avisonc hide" id="avisoAp">🎟️ O ticket do Arsenal Pass é entregue no seu <b>inventário</b>, dentro do jogo. Ele <b>não vem como estrela</b> e <b>não aumenta o limite sozinho</b>: abra o inventário e <b>use o ticket</b> para o limite subir.</p>
     <button class="add" id="addItem">+ Adicionar outro item<small>Pague tudo num Pix só (até 10 itens)</small></button>
     <details class="cupin" id="cupin"><summary><span class="ci">🎟️</span><span class="ct"><b>Tem cupom de desconto?</b><small>De criador ou promoção</small></span><span class="ca">Inserir</span></summary>
       <div class="cp"><input id="cupinput" autocomplete="off" autocapitalize="characters" placeholder="CÓDIGO" maxlength="20"><button id="cupok">Aplicar</button></div>
@@ -419,6 +420,7 @@ function fillPrice(){
   $('rdesc').classList.toggle('hide',!(tot<lista));
   if(tot<lista){$('rdcode').textContent=cupom.code;$('rdval').textContent='−'+brl(lista-tot);}
   $('rtot').classList.toggle('hide',um);$('rtotal').textContent=brl(tot);
+  $('avisoAp').classList.toggle('hide',!ps.some(p=>p.cat==='Arsenal Pass'));
   $('addItem').classList.toggle('hide',cheio);
   $('pagar').textContent='Gerar Pix de '+brl(tot);
   $('cupin').classList.toggle('hide',!!cupom);
