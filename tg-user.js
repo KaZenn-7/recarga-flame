@@ -163,14 +163,15 @@ export async function semRepetir(c, fn) {
 }
 
 // Intervalo mínimo entre duas cobranças (17/11/2026): 3 dos 7 FORM_SUBMIT_DUPLICATE vieram < 10 s depois da cobrança
-// anterior (~8% de erro nesse caso × ~3% com 10 s ou mais). Medir por ~1 semana; ver docs/auditoria.
-export const INTERVALO_MS = process.env.NODE_ENV === 'test' ? 0 : 10_000;
+// anterior (~8% de erro nesse caso × ~3% com 10 s ou mais). 01/12/2026: 8 das 15 perdas TELEGRAM_INTERNO foram itens
+// de carrinho (pagos em sequência), então o espaçamento global subiu de 10 s para 20 s. Medir por ~1 semana; ver docs/auditoria.
+export const INTERVALO_MS = process.env.NODE_ENV === 'test' ? 0 : 20_000;
 let ultimoEnvio = 0;
 // Bot do CF ainda processando o pedido anterior (entrega, "Done", recompensa "Открылась ступень…")? Pagamentos feitos
 // até 15 s depois de uma mensagem dessas falharam 15% (3 de 20) contra 2,9% dos demais (13–18/11/2026); itens de
 // carrinho, pagos em sequência, falharam 8% contra 1,6% dos avulsos. Antes de cobrar, espera o bot ficar BOT_QUIETO_S
-// sem mandar nada (respostas de fatura não contam), até ESPERA_BOT_MAX_MS.
-export const BOT_QUIETO_S = process.env.NODE_ENV === 'test' ? 0 : 20;
+// sem mandar nada (respostas de fatura não contam), até ESPERA_BOT_MAX_MS. 01/12/2026: subiu de 20 s para 30 s.
+export const BOT_QUIETO_S = process.env.NODE_ENV === 'test' ? 0 : 30;
 const ESPERA_BOT_MAX_MS = 60_000;
 // fatura com pelo menos FATURA_MIN_S de idade antes de cobrar (sugestão do operador, 18/11/2026: não pagar no mesmo
 // instante em que o bot responde o /start). Custa poucos segundos; os dados de envio dizem depois se ajudou.
