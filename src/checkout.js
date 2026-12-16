@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { resumoItens } from './email.js';
 
-export function initCheckout({ env, db, app, PRODUCTS, MP_URL, mpHeaders, limit, findOrder, getCoupon, priceWith, validId, getPlayer, blockReason,
+export function initCheckout({ env, db, app, PRODUCTS, MP_URL, mpHeaders, limit, findOrder, getCoupon, priceWith, validId, getPlayer, blockReason, getFrostfire, frostKey,
   devOf, isBlocked, lc, RISK, paid24, fp, starNow, orderEv, syncPayment, entregaState, safeEq, brlTxt, esc, sendMail, emailCarrinho }) {
 // Expiração automática: pendente com Pix vencido (+5 min de folga) é conferido no MP
 // uma última vez (pega pagamento atrasado) e, se seguir pendente, vira cancelled.
@@ -140,7 +140,9 @@ app.post('/api/orders', limit(5), async (req, res) => {
 
   const player = await getPlayer(gameId);
   if (!player) return res.status(404).json({ error: 'Conta não encontrada.' });
-  const reason = blockReason(p, player, gameId);
+  // Frostfire: confere offers na hora (null se a API falhar → o item fica bloqueado, não vende sem conferir)
+  const ff = frostKey(p) ? await getFrostfire(gameId).catch(() => null) : null;
+  const reason = blockReason(p, player, gameId, ff);
   if (reason) return res.status(409).json({ error: reason });
   const device = devOf(req);
   if (isBlocked(gameId, email, device)) return res.status(403).json({ error: 'Não foi possível concluir esta compra. Fale com o suporte.' });

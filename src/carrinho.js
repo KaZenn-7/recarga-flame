@@ -4,7 +4,7 @@
 // Rotas: POST /api/carrinho (cria), GET /api/carrinho/:token (status de cada item), POST /api/carrinho/:token/cancel.
 import crypto from 'node:crypto';
 
-export function initCarrinho({ db, app, PRODUCTS, limit, getCoupon, priceWith, validId, getPlayer, blockReasonCarrinho, CARRINHO_MAX,
+export function initCarrinho({ db, app, PRODUCTS, limit, getCoupon, priceWith, validId, getPlayer, blockReasonCarrinho, getFrostfire, frostKey, CARRINHO_MAX,
   devOf, isBlocked, lc, RISK, paid24, fp, starNow, orderEv, syncPayment, entregaState, criarPix, emailRecusado, pixAbertos, cancelarPendente }) {
 const findCar = db.prepare('SELECT * FROM carrinhos WHERE token = ?');
 const itensDe = (cid) => db.prepare('SELECT * FROM orders WHERE carrinho_id=? ORDER BY id').all(cid);
@@ -40,7 +40,9 @@ app.post('/api/carrinho', limit(5), async (req, res) => {
   }
   const player = await getPlayer(gameId);
   if (!player) return res.status(404).json({ error: 'Conta não encontrada.' });
-  const reason = blockReasonCarrinho(prods, player, gameId);
+  // Frostfire: confere offers na hora se houver tier no carrinho (null se a API falhar → bloqueia, não vende sem conferir)
+  const ff = prods.some((p) => frostKey(p)) ? await getFrostfire(gameId).catch(() => null) : null;
+  const reason = blockReasonCarrinho(prods, player, gameId, ff);
   if (reason) return res.status(409).json({ error: reason });
   const device = devOf(req);
   if (isBlocked(gameId, email, device)) return res.status(403).json({ error: 'Não foi possível concluir esta compra. Fale com o suporte.' });

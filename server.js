@@ -208,7 +208,42 @@ function niveisLivres(d, gameId) {
   if (!Number.isInteger(lv)) return null;
   return Math.max(0, BP_NIVEIS - lv - (gameId != null ? niveisEmCurso(gameId) : 0));
 }
-function blockReason(p, d, gameId) {
+// Frostfire: coleção por tiers. Uma API própria do jogo diz o que a conta pode comprar agora (offers).
+// code ff_0 = pacote completo; ff_1..ff_5 = tiers. Mapeia para as chaves da API (full, l1..l5).
+const frostKey = (p) => { const c = String(p.code || ''); if (c === 'ff_0') return 'full'; const m = /^ff_([1-5])$/.exec(c); return m ? 'l' + m[1] : null; };
+const temFrostfireAtivo = () => Object.values(PRODUCTS).some((p) => p.ativo && frostKey(p));
+async function getFrostfire(id) {
+  let r;
+  try { r = await fetch(`${CF_BASE}/api/payments/frostfire/${id}`, { signal: AbortSignal.timeout(8000) }); } catch (e) { throw cfErro(`Frostfire sem resposta (${e.name})`); }
+  if (r.status === 404 || r.status === 400) return null;
+  if (!r.ok) throw cfErro(`Frostfire respondeu ${r.status}`);
+  const j = await r.json().catch(() => null);
+  return j?.success && j.data ? j.data : null;
+}
+const frostCache = new Map();
+async function getFrostfireVitrine(id) {
+  const c = frostCache.get(id);
+  if (c && Date.now() - c.at < PLAYER_TTL) return c.p;
+  const p = await getFrostfire(id);
+  if (frostCache.size > 2000) frostCache.clear();
+  frostCache.set(id, { at: Date.now(), p });
+  return p;
+}
+// por que este tier do Frostfire não pode ser comprado por esta conta (null = pode). ff = resposta de getFrostfire.
+function frostfireReason(p, ff) {
+  const key = frostKey(p);
+  if (!key) return null;
+  if (!ff || !Array.isArray(ff.offers)) return 'Não foi possível conferir o Frostfire dessa conta. Fale com o suporte.';
+  if (ff.open === false) return 'O evento Frostfire não está aberto no momento.';
+  if (ff.pending) return 'Essa conta tem uma compra do Frostfire em andamento. Aguarde a entrega antes da próxima.';
+  if (ff.offers.includes(key)) return null;
+  const n = key === 'full' ? null : Number(key.slice(1));
+  if (n != null && Array.isArray(ff.owned) && ff.owned.includes(n)) return 'Essa conta já tem esse tier do Frostfire.';
+  if (key === 'full') return 'Essa conta já começou pelos tiers; o pacote completo não está disponível.';
+  const prox = Number.isInteger(ff.level) ? ff.level + 1 : null;
+  return prox ? `Para essa conta, o próximo é o Tier ${prox}.` : 'Esse tier do Frostfire não está disponível para essa conta.';
+}
+function blockReason(p, d, gameId, ff) {
   const bp = d.battlePass;
   if (ehNivel(p)) {
     const livres = niveisLivres(d, gameId);
@@ -217,7 +252,10 @@ function blockReason(p, d, gameId) {
   }
   if (p.tipo === 'gold' && bp?.gold) return 'Essa conta já tem o Gold Pass.';
   if (p.tipo === 'arsenal') { const why = arsenalReason(p, d, gameId); if (why) return why; }
-  if (p.tipo === 'wildfire' && d.wildfireLevel > 0) return 'Essa conta já tem progresso na Wildfire. Fale com o suporte.';
+  if (p.tipo === 'wildfire') {
+    if (frostKey(p)) return frostfireReason(p, ff); // Frostfire: libera só o que está em offers
+    if (d.wildfireLevel > 0) return 'Essa conta já tem progresso na Wildfire. Fale com o suporte.'; // coleção antiga
+  }
   return null;
 }
 
@@ -225,8 +263,8 @@ function blockReason(p, d, gameId) {
 // Repetir o mesmo item só vale para Coins e níveis do passe (decisão do operador, 12/11/2026).
 const CARRINHO_MAX = 10;
 const repetivel = (p) => !p.tipo; // Coins e níveis (tipo '')
-function blockReasonCarrinho(itens, d, gameId) {
-  for (const p of itens) { const why = blockReason(p, d, gameId); if (why) return `${p.nome}: ${why}`; }
+function blockReasonCarrinho(itens, d, gameId, ff) {
+  for (const p of itens) { const why = blockReason(p, d, gameId, ff); if (why) return `${p.nome}: ${why}`; }
   const vistos = new Set();
   for (const p of itens) {
     if (!repetivel(p) && vistos.has(p.key)) return `${p.nome} só pode entrar uma vez no carrinho.`;
@@ -237,6 +275,7 @@ function blockReasonCarrinho(itens, d, gameId) {
   const livres = niveisLivres(d, gameId);
   if (niveis && livres !== null && niveis > livres) return `Essa conta só pode receber mais ${livres} nível(is) do passe e o pedido tem ${niveis}.`;
   if (itens.filter((p) => p.tipo === 'arsenal').length > 1) return 'Só um ticket do Arsenal Pass por pedido.';
+  if (itens.filter((p) => frostKey(p)).length > 1) return 'Só um item do Frostfire por pedido.';
   return null;
 }
 
@@ -436,12 +475,15 @@ app.get('/api/player/:id', limit(15), async (req, res) => {
   if (!validId(req.params.id)) return res.status(400).json({ error: 'ID inválido.' });
   const player = await getPlayerVitrine(req.params.id);
   if (!player) return res.status(404).json({ error: 'Conta não encontrada.' });
+  // Frostfire tem API própria (offers por conta): só busca se há tier ativo. Falha vira null → o item fica bloqueado (seguro).
+  let ff = null;
+  if (temFrostfireAtivo()) { try { ff = await getFrostfireVitrine(req.params.id); } catch { ff = null; } }
   // bloqueios por produto (Gold já comprado etc.) para o catálogo marcar como indisponível.
   // Só informativo: o POST /api/orders continua validando.
   const blocked = {};
   for (const [key, p] of Object.entries(PRODUCTS)) {
     if (!p.ativo) continue;
-    const why = blockReason(p, player, req.params.id);
+    const why = blockReason(p, player, req.params.id, ff);
     if (why) blocked[key] = why;
   }
   // niveis: quantos níveis do passe ainda cabem (a loja trava o carrinho nisso; null = desconhecido, o servidor decide)
@@ -451,6 +493,7 @@ app.get('/api/player/:id', limit(15), async (req, res) => {
     arsenal: ap && Number.isInteger(ap.tickets) && Number.isInteger(ap.maxTickets) ? { t: ap.tickets, max: ap.maxTickets } : null,
     gold: !!bp?.gold,
     bp: Number.isInteger(bp?.level) ? { lv: bp.level, max: BP_NIVEIS, livres: niveisLivres(player, req.params.id) } : null,
+    frostfire: ff && Array.isArray(ff.offers) ? { level: Number.isInteger(ff.level) ? ff.level : 0, offers: ff.offers, open: ff.open !== false, pending: !!ff.pending } : null,
     colecao: player.wildfireLevel > 0,
   };
   res.json({ nickname: player.nickname, avatar: `/api/player/${encodeURIComponent(req.params.id)}/avatar`, blocked, niveis: niveisLivres(player, req.params.id), status });
@@ -483,10 +526,10 @@ app.get('/api/player/:id/avatar', limit(30), async (req, res) => {
 // ---- Checkout (pedido + Pix, status, cancelar, webhook do MP, lembretes/expiração do Pix): src/checkout.js ----
 // (orderEv é declarado mais abaixo: vai como função que repassa)
 const { remindPending, expirePending, criarPix, emailRecusado, pixAbertos, cancelarPendente } = initCheckout({ env, db, app, PRODUCTS, MP_URL, mpHeaders, limit, findOrder, getCoupon, priceWith, validId,
-  getPlayer, blockReason, devOf, isBlocked, lc, RISK, paid24, fp, starNow, orderEv: (...a) => orderEv(...a), syncPayment, entregaState, safeEq,
+  getPlayer, blockReason, getFrostfire, frostKey, devOf, isBlocked, lc, RISK, paid24, fp, starNow, orderEv: (...a) => orderEv(...a), syncPayment, entregaState, safeEq,
   brlTxt, esc, sendMail, emailCarrinho: (cid) => emailCarrinho(cid) });
 // ---- Carrinho (vários itens, um Pix; cada item é um pedido): src/carrinho.js ----
-initCarrinho({ db, app, PRODUCTS, limit, getCoupon, priceWith, validId, getPlayer, blockReasonCarrinho, CARRINHO_MAX, devOf, isBlocked, lc, RISK,
+initCarrinho({ db, app, PRODUCTS, limit, getCoupon, priceWith, validId, getPlayer, blockReasonCarrinho, getFrostfire, frostKey, CARRINHO_MAX, devOf, isBlocked, lc, RISK,
   paid24, fp, starNow, orderEv: (...a) => orderEv(...a), syncPayment, entregaState, criarPix, emailRecusado, pixAbertos, cancelarPendente });
 
 // ---------- Funil (estatística própria, sem serviço externo) ----------

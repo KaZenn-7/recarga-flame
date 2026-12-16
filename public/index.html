@@ -563,7 +563,15 @@ function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){
     if(!status)return'';
     if(c==='Arsenal Pass'&&status.arsenal){const{t,max}=status.arsenal;return t>=max?`Esta conta já tem todos os ${max} tickets`:`Seu Arsenal Pass: ${t}/${max} · próximo: Ticket ${t+1}`;}
     if(c==='Battle Pass'){const ps=[];if(status.gold)ps.push('Gold Pass já ativo');if(status.bp)ps.push(status.bp.livres!=null?`passe nível ${status.bp.lv} · cabem +${status.bp.livres}`:`passe nível ${status.bp.lv}`);return ps.join(' · ');}
-    if(c==='Coleções'&&status.colecao)return'Esta conta já tem progresso na coleção';
+    if(c==='Coleções'){
+      const f=status.frostfire;
+      if(f){
+        if(!f.open)return'Frostfire: evento fechado no momento';
+        if(f.pending)return'Frostfire: compra em andamento';
+        return f.level>=5?'Frostfire: todos os tiers concluídos':`Frostfire: tier ${f.level} · próximo: Tier ${f.level+1}`;
+      }
+      if(status.colecao)return'Esta conta já tem progresso na coleção';
+    }
     return'';
   };
   // um card de produto; cls = classes extras (wide/hero); corner = selo opcional {t, pop}
