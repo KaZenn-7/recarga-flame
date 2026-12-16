@@ -82,13 +82,11 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .prod .corner.pop{background:var(--gold);color:#1a130b}
 .prod .rar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--orange)}
 .prod .rar::before{content:"";position:absolute;left:0;right:0;bottom:3px;height:22px;background:inherit;opacity:.18;-webkit-mask-image:linear-gradient(to top,#000,transparent);mask-image:linear-gradient(to top,#000,transparent)}
-/* destaque largo: ocupa a linha inteira, arte deitada ao lado do texto */
-.prod.wide{grid-column:1/-1;flex-direction:row;align-items:stretch}
-.prod.wide .art{width:42%;flex:none;display:flex;align-items:center}
-.prod.wide .thumb{aspect-ratio:4/3;padding:12px}
-.prod.wide .txt{flex:1;justify-content:center;padding:12px 14px}
+/* destaque largo: ocupa a linha inteira, arte maior no topo (como os demais, só que full-width) */
+.prod.wide{grid-column:1/-1}
+.prod.wide .thumb{aspect-ratio:21/9;padding:12px 14px 5px}
+.prod.wide .txt{padding:10px 14px 12px}
 .prod.wide .n{font-size:18px}
-.prod.wide .corner{right:auto;left:0;border-radius:0 0 9px 0}
 /* hero: Gold Pass em destaque, full-width com título dourado */
 .prod.hero{grid-column:1/-1}
 .prod.hero .thumb{aspect-ratio:16/9;padding:10px 14px 0}
