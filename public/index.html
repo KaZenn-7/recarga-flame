@@ -48,20 +48,53 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .chip .id{font-size:12px;color:var(--mut);margin-top:2px}
 .chip .edit{margin-left:auto;flex-shrink:0;background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:7px;padding:7px 11px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 
-/* catálogo — cards menores, 3-4 por linha */
-.cat{margin-bottom:20px}
-.cat>span{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-@media(min-width:440px){.grid{grid-template-columns:repeat(4,1fr)}}
-.prod{appearance:none;-webkit-appearance:none;text-align:left;background:var(--panel);border:1.5px solid var(--line);border-radius:10px;padding:0;overflow:hidden;cursor:pointer;transition:border-color .12s,transform .12s;display:flex;flex-direction:column;color:var(--txt);font:inherit}
-.prod:active{transform:scale(.97)}
+/* catálogo — seções temáticas com destaques (estrutura inspirada no shop do CounterFlame, na marca laranja) */
+#cat{margin-bottom:2px}
+.band{position:relative;isolation:isolate;margin:0 -18px 14px;padding:15px 18px 17px;border-top:1px solid var(--line);overflow:hidden}
+.band:first-child{border-top:0;padding-top:4px}
+.band::before{content:"";position:absolute;inset:0;z-index:-2}
+.band::after{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(-55deg,rgba(255,255,255,.035) 0 2px,transparent 2px 13px)}
+.band:first-child::before,.band:first-child::after{display:none}
+.band.b-coins::before{background:linear-gradient(160deg,#3a2a17 0%,#241a10 55%,#171208 100%)}
+.band.b-pass::before{background:linear-gradient(160deg,#3d3113 0%,#241d0b 55%,#15110a 100%)}
+.band.b-arsenal::before{background:radial-gradient(120% 95% at 18% 0%,#14433c 0%,#0f2a26 55%,#0b1b19 100%)}
+.band.b-col::before{background:radial-gradient(120% 95% at 82% 0%,#1c3c61 0%,#102540 55%,#0b1726 100%)}
+.bandh{display:flex;align-items:flex-end;justify-content:space-between;gap:4px 12px;margin-bottom:12px}
+.bandh h2{font-size:19px;font-weight:800;letter-spacing:.015em;margin:0;text-transform:uppercase;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.bandh small{margin-left:auto;font-size:12px;font-weight:600;color:var(--mut);text-align:right;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+/* card base */
+.prod{appearance:none;-webkit-appearance:none;position:relative;text-align:left;background:rgba(18,19,22,.9);border:1px solid var(--line);border-radius:12px;padding:0;overflow:hidden;cursor:pointer;transition:border-color .12s,transform .12s,background .2s;display:flex;flex-direction:column;color:var(--txt);font:inherit}
+.prod:active{transform:scale(.98)}
+.prod:hover{background:rgba(28,30,34,.95)}
 .prod.sel{border-color:var(--orange)}
-.prod .thumb{width:100%;aspect-ratio:1/1;object-fit:contain;background:transparent;padding:8px 8px 0;filter:drop-shadow(0 8px 10px rgba(0,0,0,.55));display:block}
+.prod .thumb{width:100%;aspect-ratio:4/3;object-fit:contain;background:transparent;padding:10px 12px 2px;filter:drop-shadow(0 8px 11px rgba(0,0,0,.55));display:block;transition:transform .35s}
+.prod:hover .thumb{transform:scale(1.04)}
 #rimg,.line .k img.pi{object-fit:contain;background:transparent;border-radius:0;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))}
-.prod .txt{padding:7px 8px 9px;display:flex;flex-direction:column;flex:1;gap:3px}
-.prod .n{font-weight:600;font-size:12px;line-height:1.2;color:var(--txt)}
-.prod .p{margin-top:auto;font-size:13px;font-weight:800;color:var(--txt)}
-.prod.sel .p{color:var(--orange)}
+.prod .txt{padding:8px 10px 10px;display:flex;flex-direction:column;flex:1;gap:7px}
+.prod .n{font-weight:800;font-size:15px;line-height:1.1;letter-spacing:.005em;color:var(--txt)}
+.prod .p{margin-top:auto;min-height:38px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1px 8px;padding:7px 8px;border-radius:8px;background:var(--orange);color:#fff;font-weight:800;font-size:15px;transition:background .2s}
+.prod:hover .p{background:#ff6b33}
+/* selo de canto + barra de raridade no rodapé da arte */
+.prod .corner{position:absolute;top:0;right:0;z-index:2;display:inline-flex;align-items:center;height:22px;padding:0 9px;background:var(--orange);color:#fff;font-size:11px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;border-bottom-left-radius:9px}
+.prod .corner.pop{background:var(--gold);color:#1a130b}
+.prod .rar{position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--orange),#ff8a4d)}
+/* destaque largo: ocupa a linha inteira, arte deitada ao lado do texto */
+.prod.wide{grid-column:1/-1;flex-direction:row;align-items:stretch}
+.prod.wide .thumb{width:42%;aspect-ratio:auto;flex:none;padding:12px}
+.prod.wide .txt{flex:1;justify-content:center;padding:12px 14px}
+.prod.wide .n{font-size:18px}
+.prod.wide .corner{right:auto;left:0;border-radius:0 0 9px 0}
+/* hero: Gold Pass em destaque, full-width com título dourado */
+.prod.hero{grid-column:1/-1}
+.prod.hero .thumb{aspect-ratio:16/9;padding:10px 14px 0}
+.prod.hero .txt{padding:12px 14px 14px;gap:8px}
+.prod.hero .n{font-size:26px;line-height:.98;color:var(--gold);text-transform:uppercase;letter-spacing:.01em}
+.prod.hero .p{min-height:46px;font-size:17px}
+/* carrossel horizontal (Arsenal Pass) */
+.rail{display:grid;grid-auto-flow:column;grid-auto-columns:47%;gap:9px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -18px;padding:2px 18px}
+.rail::-webkit-scrollbar{display:none}
+.rail>*{scroll-snap-align:start}
 
 label{display:block;font-size:12.5px;color:var(--mut);margin:18px 0 7px}
 input{width:100%;padding:13px 14px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit}
@@ -103,7 +136,7 @@ input:focus{outline:0;border-color:#45454c}
 .sug button{border:0;background:var(--gold);color:#160a04;font:inherit;font-size:12px;font-weight:700;border-radius:6px;padding:3px 9px;margin-left:4px;cursor:pointer}
 .cupbar{display:flex;align-items:center;gap:10px;background:rgba(63,185,80,.1);border:1px solid rgba(63,185,80,.3);color:var(--green);border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:14px}
 .cupbar b{color:var(--txt)}.cupbar button{margin-left:auto;background:transparent;border:0;color:var(--mut);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:2px 4px}
-.prod .p s{display:block;color:var(--dim);font-weight:500;font-size:10.5px;line-height:1.1;margin-bottom:1px}
+.prod .p s{color:rgba(255,255,255,.72);font-weight:600;font-size:12px;line-height:1.1}
 .cupwarn{display:flex;align-items:center;gap:10px;background:rgba(248,81,73,.1);border:1px solid rgba(248,81,73,.3);color:var(--red);border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:14px}
 .cupwarn button{margin-left:auto;background:transparent;border:0;color:var(--mut);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .cupin{margin-top:16px;font-size:13px;background:rgba(255,90,31,.07);border:1.5px dashed rgba(255,90,31,.6);border-radius:11px;padding:11px 12px}
@@ -211,6 +244,7 @@ input:focus{outline:0;border-color:#45454c}
 .lead{font-size:13.5px;color:var(--mut);margin:0 0 20px}
 .vit{margin-top:30px;padding-top:20px;border-top:1px solid var(--line)}
 .vit h3{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.cat{margin-bottom:20px}
 .vgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 @media(min-width:440px){.vgrid{grid-template-columns:repeat(4,1fr)}}
 .vgrid li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 8px 9px;display:flex;flex-direction:column;gap:3px;cursor:pointer}
@@ -499,15 +533,39 @@ async function loadProds(){
   try{produtos=await api('/api/products');render();}
   catch(e){$('cat').innerHTML='<p class="err">'+e.message+'</p>';}
 }
+/* vitrine por seções: cada categoria vira uma "band" com estilo próprio e alguns itens em destaque */
+const CAT_ORD=['Coins','Battle Pass','Arsenal Pass','Coleções'];
+const BAND={'Coins':'b-coins','Battle Pass':'b-pass','Arsenal Pass':'b-arsenal','Coleções':'b-col'};
+const POPULAR='c10000';            // pacote de Coins destacado (maior receita/giro)
+const HERO={'Battle Pass':'gold'}; // produto que vira o card "hero" da seção
 function render(){
   const g={};for(const p of produtos)(g[p.cat]||=[]).push(p);
-  const ord=['Coins','Coleções','Battle Pass','Arsenal Pass'];
-  const keys=Object.keys(g).sort((a,b)=>(ord.indexOf(a)+1||99)-(ord.indexOf(b)+1||99));
+  const keys=Object.keys(g).sort((a,b)=>(CAT_ORD.indexOf(a)+1||99)-(CAT_ORD.indexOf(b)+1||99));
   const bl=(conta&&conta.blocked)||{};
   const noCar=k=>addMode&&car.includes(k);
-  $('cat').innerHTML=keys.map(c=>`<div class="cat"><span>${esc(c)}</span><div class="grid">${g[c].map(p=>
-    `<button class="prod${bl[p.key]?' off':noCar(p.key)?' sel':''}" data-k="${esc(p.key)}"><img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err><span class="txt"><span class="n">${esc(p.nome)}</span><span class="p mono">${priceHtml(p)}</span>${bl[p.key]?'<span class="tag">Indisponível</span>':noCar(p.key)?'<span class="tag in">No pedido</span>':''}</span></button>`
-  ).join('')}</div></div>`).join('');
+  // um card de produto; cls = classes extras (wide/hero); corner = selo opcional {t, pop}
+  const card=(p,cls,corner)=>{
+    const st=bl[p.key]?' off':noCar(p.key)?' sel':'';
+    const cn=corner?`<span class="corner${corner.pop?' pop':''}">${esc(corner.t)}</span>`:'';
+    const tag=bl[p.key]?'<span class="tag">Indisponível</span>':noCar(p.key)?'<span class="tag in">No pedido</span>':'';
+    return `<button class="prod${cls?' '+cls:''}${st}" data-k="${esc(p.key)}">${cn}<img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err><span class="txt"><span class="n">${esc(p.nome)}</span>${tag}<span class="p mono">${priceHtml(p)}</span></span></button>`;
+  };
+  $('cat').innerHTML=keys.map(c=>{
+    const it=g[c];let body;
+    if(c==='Arsenal Pass'){
+      body=`<div class="rail">${it.map(p=>card(p)).join('')}</div>`;
+    }else if(HERO[c]&&it.some(p=>p.key===HERO[c])){
+      const hero=it.find(p=>p.key===HERO[c]),rest=it.filter(p=>p!==hero);
+      body=card(hero,'hero')+(rest.length?`<div class="grid" style="margin-top:9px">${rest.map(p=>card(p)).join('')}</div>`:'');
+    }else if(c==='Coins'&&it.some(p=>p.key===POPULAR)){
+      const pop=it.find(p=>p.key===POPULAR),rest=it.filter(p=>p!==pop);
+      body=`<div class="grid">${card(pop,'wide',{t:'Mais popular',pop:true})}${rest.map(p=>card(p)).join('')}</div>`;
+    }else{
+      body=`<div class="grid">${it.map(p=>card(p)).join('')}</div>`;
+    }
+    const meta=c==='Arsenal Pass'?'arraste →':it.length+(it.length===1?' item':' itens');
+    return `<section class="band ${BAND[c]||''}"><div class="bandh"><h2>${esc(c)}</h2><small>${meta}</small></div>${body}</section>`;
+  }).join('');
   $('cat').querySelectorAll('.prod').forEach(el=>el.onclick=()=>{
     const why=bl[el.dataset.k];
     if(why){$('err2').textContent=why;$('err2').scrollIntoView({behavior:'smooth',block:'center'});return;}
