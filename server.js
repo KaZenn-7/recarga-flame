@@ -445,7 +445,15 @@ app.get('/api/player/:id', limit(15), async (req, res) => {
     if (why) blocked[key] = why;
   }
   // niveis: quantos níveis do passe ainda cabem (a loja trava o carrinho nisso; null = desconhecido, o servidor decide)
-  res.json({ nickname: player.nickname, avatar: `/api/player/${encodeURIComponent(req.params.id)}/avatar`, blocked, niveis: niveisLivres(player, req.params.id) });
+  // status: estado atual da conta por seção, para a loja mostrar o tier ("Arsenal 3/5", "Gold já ativo") — dados da própria conta do jogador
+  const ap = player.arsenalPass, bp = player.battlePass;
+  const status = {
+    arsenal: ap && Number.isInteger(ap.tickets) && Number.isInteger(ap.maxTickets) ? { t: ap.tickets, max: ap.maxTickets } : null,
+    gold: !!bp?.gold,
+    bp: Number.isInteger(bp?.level) ? { lv: bp.level, max: BP_NIVEIS, livres: niveisLivres(player, req.params.id) } : null,
+    colecao: player.wildfireLevel > 0,
+  };
+  res.json({ nickname: player.nickname, avatar: `/api/player/${encodeURIComponent(req.params.id)}/avatar`, blocked, niveis: niveisLivres(player, req.params.id), status });
 });
 
 // Avatar do jogador. Conta sem avatar → imagem padrão em cache (o navegador não pede de novo) e o servidor lembra

@@ -167,9 +167,13 @@ input:focus{outline:0;border-color:#45454c}
 .help summary::before{content:"? ";display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:var(--panel2);color:var(--orange);font-size:12px;margin-right:6px}
 .help p{margin:8px 0;line-height:1.5}.help b{color:var(--txt)}
 .help img{width:100%;height:auto;border-radius:9px;border:1px solid var(--line);display:block}
-.prod.off{opacity:.45;filter:grayscale(.8)}
-.prod.off .p{text-decoration:line-through}
-.prod .tag{display:block;font-size:10.5px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.03em;margin-top:2px}
+.prod.off{cursor:default}
+.prod.off .art{opacity:.4;filter:grayscale(.75)}
+.prod.off .p,.prod.off:hover .p{background:#3a3b3f;color:var(--mut);text-decoration:line-through}
+.prod .lock{position:absolute;top:0;left:0;right:0;bottom:38px;z-index:3;display:grid;place-items:center;font-size:30px;pointer-events:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.75))}
+.prod.wide .lock,.prod.hero .lock{bottom:46px}
+.prod .tag{display:block;font-size:11px;font-weight:600;color:var(--mut);line-height:1.25;margin-top:1px}
+.bandst{display:block;margin:-2px 0 12px;padding:7px 11px;border-radius:9px;background:rgba(0,0,0,.3);font-size:12.5px;font-weight:600;color:#ededf0}
 .linkp{display:flex;gap:8px;align-items:center;margin-top:18px;padding:11px 13px;border:1px dashed var(--line);border-radius:10px;font-size:12.5px;color:var(--mut)}
 .linkp span{flex:1}
 .linkp button{flex-shrink:0;padding:8px 12px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);border-radius:8px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
@@ -514,8 +518,8 @@ $('buscar').onclick=async()=>{
   $('err1').textContent='';const b=$('buscar');b.disabled=true;b.innerHTML='<span class="ld"></span>Buscando';
   try{
     const id=$('gameId').value.trim();
-    const{nickname,avatar,blocked,niveis}=await api('/api/player/'+encodeURIComponent(id));
-    conta={id,nick:nickname,avatar,blocked:blocked||{},niveis:niveis??null};
+    const{nickname,avatar,blocked,niveis,status}=await api('/api/player/'+encodeURIComponent(id));
+    conta={id,nick:nickname,avatar,blocked:blocked||{},niveis:niveis??null,status:status||null};
     $('av2').src=avatar;$('nick2').textContent=nickname;$('pid2').textContent=id;
     if(!produtos.length)await loadProds();else render();
     car=[];setAdd(false);saveState();$('err2').textContent='';
@@ -549,18 +553,27 @@ const POPULAR='c10000';            // pacote de Coins marcado como "Mais popular
 const HERO={'Battle Pass':'gold'}; // produto que vira o card "hero" da seção
 const COIN_RAR=['#6f8aa6','#6f8aa6','#4f7fd9','#4f7fd9','#7d5bd6','#7d5bd6','#c2458f','#e0a23a']; // raridade por tamanho do pacote (como no CounterFlame)
 // monta o catálogo em `mount`; bl=bloqueios, noCar(k)=já no pedido, onPick(el)=clique, head=HTML antes das seções
-function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head=''}){
+function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){
   if(!mount)return;
   const g={};for(const p of produtos)(g[p.cat]||=[]).push(p);
   const keys=Object.keys(g).sort((a,b)=>(CAT_ORD.indexOf(a)+1||99)-(CAT_ORD.indexOf(b)+1||99));
   const rank={};(g['Coins']||[]).slice().sort((a,b)=>a.cents-b.cents).forEach((p,i)=>rank[p.key]=Math.min(8,i+1)); // raridade por preço
+  // estado da conta por seção (tier atual), mostrado após o ID
+  const stLine=(c)=>{
+    if(!status)return'';
+    if(c==='Arsenal Pass'&&status.arsenal){const{t,max}=status.arsenal;return t>=max?`Esta conta já tem todos os ${max} tickets`:`Seu Arsenal Pass: ${t}/${max} · próximo: Ticket ${t+1}`;}
+    if(c==='Battle Pass'){const ps=[];if(status.gold)ps.push('Gold Pass já ativo');if(status.bp)ps.push(status.bp.livres!=null?`passe nível ${status.bp.lv} · cabem +${status.bp.livres}`:`passe nível ${status.bp.lv}`);return ps.join(' · ');}
+    if(c==='Coleções'&&status.colecao)return'Esta conta já tem progresso na coleção';
+    return'';
+  };
   // um card de produto; cls = classes extras (wide/hero); corner = selo opcional {t, pop}
   const card=(p,cls,corner)=>{
-    const st=bl[p.key]?' off':noCar(p.key)?' sel':'';
-    const cn=corner?`<span class="corner${corner.pop?' pop':''}">${esc(corner.t)}</span>`:'';
-    const tag=bl[p.key]?'<span class="tag">Indisponível</span>':noCar(p.key)?'<span class="tag in">No pedido</span>':'';
-    const rar=p.cat==='Coins'?`<i class="rar" style="background:${COIN_RAR[(rank[p.key]||1)-1]}"></i>`:'';
-    return `<button class="prod${cls?' '+cls:''}${st}" data-k="${esc(p.key)}">${cn}<span class="art"><img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err>${rar}</span><span class="txt"><span class="n">${esc(p.nome)}</span>${tag}<span class="p mono">${priceHtml(p)}</span></span></button>`;
+    const off=!!bl[p.key],st=off?' off':noCar(p.key)?' sel':'';
+    const cn=corner&&!off?`<span class="corner${corner.pop?' pop':''}">${esc(corner.t)}</span>`:'';
+    const lock=off?'<span class="lock" aria-hidden="true">🔒</span>':'';
+    const tag=off?`<span class="tag">${esc(bl[p.key])}</span>`:noCar(p.key)?'<span class="tag in">No pedido</span>':'';
+    const rar=p.cat==='Coins'&&!off?`<i class="rar" style="background:${COIN_RAR[(rank[p.key]||1)-1]}"></i>`:'';
+    return `<button class="prod${cls?' '+cls:''}${st}" data-k="${esc(p.key)}">${cn}<span class="art"><img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err>${rar}</span>${lock}<span class="txt"><span class="n">${esc(p.nome)}</span>${tag}<span class="p mono">${priceHtml(p)}</span></span></button>`;
   };
   mount.innerHTML=head+keys.map(c=>{
     const it=g[c];let body;
@@ -583,14 +596,15 @@ function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head=''}){
       body=`<div class="grid">${it.map(p=>card(p)).join('')}</div>`;
     }
     const meta=c==='Arsenal Pass'?'arraste →':it.length+(it.length===1?' item':' itens');
-    return `<section class="band ${BAND[c]||''}"><div class="bandh"><h2>${esc(c)}</h2><small>${meta}</small></div>${body}</section>`;
+    const stm=stLine(c);
+    return `<section class="band ${BAND[c]||''}"><div class="bandh"><h2>${esc(c)}</h2><small>${meta}</small></div>${stm?`<p class="bandst">${esc(stm)}</p>`:''}${body}</section>`;
   }).join('');
   mount.querySelectorAll('.prod').forEach(el=>el.onclick=()=>onPick(el));
 }
 // catálogo da compra (etapa 2): clique escolhe o produto e vai para a confirmação
 function render(){
   const bl=(conta&&conta.blocked)||{};
-  buildCatalog($('cat'),{bl,noCar:k=>addMode&&car.includes(k),onPick:el=>{
+  buildCatalog($('cat'),{bl,status:(conta&&conta.status)||null,noCar:k=>addMode&&car.includes(k),onPick:el=>{
     const why=bl[el.dataset.k];
     if(why){$('err2').textContent=why;$('err2').scrollIntoView({behavior:'smooth',block:'center'});return;}
     const p=prodOf(el.dataset.k);
@@ -840,7 +854,7 @@ async function restore(){
   conta=s.conta;
   if(!produtos.length)await loadProds();
   // bloqueios podem ter mudado desde que o estado foi salvo: atualiza em segundo plano
-  api('/api/player/'+encodeURIComponent(conta.id)).then(p=>{conta.blocked=p.blocked||{};conta.niveis=p.niveis??null;render();saveState();}).catch(()=>{});
+  api('/api/player/'+encodeURIComponent(conta.id)).then(p=>{conta.blocked=p.blocked||{};conta.niveis=p.niveis??null;conta.status=p.status||null;render();saveState();}).catch(()=>{});
   // preenche dados da conta nas telas
   $('gameId').value=conta.id;$('buscar').disabled=false;
   $('av2').src=conta.avatar;$('nick2').textContent=conta.nick;$('pid2').textContent=conta.id;
@@ -877,7 +891,7 @@ async function openFromLink({tk,car:ehCar}){
   const order={token:tk,id:o.id,expiresAt:o.expiresAt,qr:o.qr||'',qrBase64:o.qrBase64||'',...(ehCar?{car:true,itemTok:o.itens[0]&&o.itens[0].token,ids:o.itens.map(i=>i.id)}:{})};
   if(o.status==='pending'&&o.qr){saveState({order});showPayment(order);checkOnce(o.expiresAt&&Date.now()>o.expiresAt+60_000);}
   else{showPayment(order);finish(o.status==='pending'?'expired':o.status,entrega);}
-  api('/api/player/'+encodeURIComponent(conta.id)).then(p=>{conta.blocked=p.blocked||{};conta.niveis=p.niveis??null;render();}).catch(()=>{});
+  api('/api/player/'+encodeURIComponent(conta.id)).then(p=>{conta.blocked=p.blocked||{};conta.niveis=p.niveis??null;conta.status=p.status||null;render();}).catch(()=>{});
   return true;
 }
 
