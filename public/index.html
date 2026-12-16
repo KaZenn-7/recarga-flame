@@ -50,11 +50,12 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 
 /* catálogo — seções temáticas com destaques (estrutura inspirada no shop do CounterFlame, na marca laranja) */
 #cat{margin-bottom:2px}
+#catHome{margin-top:6px}
+.vhh{font-size:17px;font-weight:800;letter-spacing:-.01em;margin:26px 0 2px}
 .band{position:relative;isolation:isolate;margin:0 -18px 14px;padding:15px 18px 17px;border-top:1px solid var(--line);overflow:hidden}
-.band:first-child{border-top:0;padding-top:4px}
+.band:first-child{border-top:0}
 .band::before{content:"";position:absolute;inset:0;z-index:-2}
 .band::after{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(-55deg,rgba(255,255,255,.035) 0 2px,transparent 2px 13px)}
-.band:first-child::before,.band:first-child::after{display:none}
 .band.b-coins::before{background:linear-gradient(160deg,#3a2a17 0%,#241a10 55%,#171208 100%)}
 .band.b-pass::before{background:linear-gradient(160deg,#3d3113 0%,#241d0b 55%,#15110a 100%)}
 .band.b-arsenal::before{background:radial-gradient(120% 95% at 18% 0%,#14433c 0%,#0f2a26 55%,#0b1b19 100%)}
@@ -68,7 +69,8 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .prod:active{transform:scale(.98)}
 .prod:hover{background:rgba(28,30,34,.95)}
 .prod.sel{border-color:var(--orange)}
-.prod .thumb{width:100%;aspect-ratio:4/3;object-fit:contain;background:transparent;padding:10px 12px 2px;filter:drop-shadow(0 8px 11px rgba(0,0,0,.55));display:block;transition:transform .35s}
+.prod .art{position:relative;display:block}
+.prod .thumb{width:100%;aspect-ratio:4/3;object-fit:contain;background:transparent;padding:10px 12px 5px;filter:drop-shadow(0 8px 11px rgba(0,0,0,.55));display:block;transition:transform .35s}
 .prod:hover .thumb{transform:scale(1.04)}
 #rimg,.line .k img.pi{object-fit:contain;background:transparent;border-radius:0;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))}
 .prod .txt{padding:8px 10px 10px;display:flex;flex-direction:column;flex:1;gap:7px}
@@ -78,10 +80,12 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 /* selo de canto + barra de raridade no rodapé da arte */
 .prod .corner{position:absolute;top:0;right:0;z-index:2;display:inline-flex;align-items:center;height:22px;padding:0 9px;background:var(--orange);color:#fff;font-size:11px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;border-bottom-left-radius:9px}
 .prod .corner.pop{background:var(--gold);color:#1a130b}
-.prod .rar{position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--orange),#ff8a4d)}
+.prod .rar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--orange)}
+.prod .rar::before{content:"";position:absolute;left:0;right:0;bottom:3px;height:22px;background:inherit;opacity:.18;-webkit-mask-image:linear-gradient(to top,#000,transparent);mask-image:linear-gradient(to top,#000,transparent)}
 /* destaque largo: ocupa a linha inteira, arte deitada ao lado do texto */
 .prod.wide{grid-column:1/-1;flex-direction:row;align-items:stretch}
-.prod.wide .thumb{width:42%;aspect-ratio:auto;flex:none;padding:12px}
+.prod.wide .art{width:42%;flex:none;display:flex;align-items:center}
+.prod.wide .thumb{aspect-ratio:4/3;padding:12px}
 .prod.wide .txt{flex:1;justify-content:center;padding:12px 14px}
 .prod.wide .n{font-size:18px}
 .prod.wide .corner{right:auto;left:0;border-radius:0 0 9px 0}
@@ -286,6 +290,7 @@ input:focus{outline:0;border-color:#45454c}
     <button class="btn btn-go" id="buscar" disabled>Buscar conta</button>
     <p class="err" id="err1"></p>
     <!--VITRINE-->
+    <div id="catHome"></div>
   </section>
 
   <!-- 2: escolher produto -->
@@ -530,43 +535,58 @@ document.querySelectorAll('.vgrid li').forEach(li=>li.onclick=()=>{scrollTo({top
 
 /* etapa 2: catálogo */
 async function loadProds(){
-  try{produtos=await api('/api/products');render();}
+  try{produtos=await api('/api/products');render();renderHome();}
   catch(e){$('cat').innerHTML='<p class="err">'+e.message+'</p>';}
 }
 /* vitrine por seções: cada categoria vira uma "band" com estilo próprio e alguns itens em destaque */
 const CAT_ORD=['Coins','Battle Pass','Arsenal Pass','Coleções'];
 const BAND={'Coins':'b-coins','Battle Pass':'b-pass','Arsenal Pass':'b-arsenal','Coleções':'b-col'};
-const POPULAR='c10000';            // pacote de Coins destacado (maior receita/giro)
+const POPULAR='c10000';            // pacote de Coins marcado como "Mais popular"
 const HERO={'Battle Pass':'gold'}; // produto que vira o card "hero" da seção
-function render(){
+const COIN_RAR=['#6f8aa6','#6f8aa6','#4f7fd9','#4f7fd9','#7d5bd6','#7d5bd6','#c2458f','#e0a23a']; // raridade por tamanho do pacote (como no CounterFlame)
+// monta o catálogo em `mount`; bl=bloqueios, noCar(k)=já no pedido, onPick(el)=clique, head=HTML antes das seções
+function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head=''}){
+  if(!mount)return;
   const g={};for(const p of produtos)(g[p.cat]||=[]).push(p);
   const keys=Object.keys(g).sort((a,b)=>(CAT_ORD.indexOf(a)+1||99)-(CAT_ORD.indexOf(b)+1||99));
-  const bl=(conta&&conta.blocked)||{};
-  const noCar=k=>addMode&&car.includes(k);
+  const rank={};(g['Coins']||[]).slice().sort((a,b)=>a.cents-b.cents).forEach((p,i)=>rank[p.key]=Math.min(8,i+1)); // raridade por preço
   // um card de produto; cls = classes extras (wide/hero); corner = selo opcional {t, pop}
   const card=(p,cls,corner)=>{
     const st=bl[p.key]?' off':noCar(p.key)?' sel':'';
     const cn=corner?`<span class="corner${corner.pop?' pop':''}">${esc(corner.t)}</span>`:'';
     const tag=bl[p.key]?'<span class="tag">Indisponível</span>':noCar(p.key)?'<span class="tag in">No pedido</span>':'';
-    return `<button class="prod${cls?' '+cls:''}${st}" data-k="${esc(p.key)}">${cn}<img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err><span class="txt"><span class="n">${esc(p.nome)}</span>${tag}<span class="p mono">${priceHtml(p)}</span></span></button>`;
+    const rar=p.cat==='Coins'?`<i class="rar" style="background:${COIN_RAR[(rank[p.key]||1)-1]}"></i>`:'';
+    return `<button class="prod${cls?' '+cls:''}${st}" data-k="${esc(p.key)}">${cn}<span class="art"><img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err>${rar}</span><span class="txt"><span class="n">${esc(p.nome)}</span>${tag}<span class="p mono">${priceHtml(p)}</span></span></button>`;
   };
-  $('cat').innerHTML=keys.map(c=>{
+  mount.innerHTML=head+keys.map(c=>{
     const it=g[c];let body;
     if(c==='Arsenal Pass'){
       body=`<div class="rail">${it.map(p=>card(p)).join('')}</div>`;
     }else if(HERO[c]&&it.some(p=>p.key===HERO[c])){
       const hero=it.find(p=>p.key===HERO[c]),rest=it.filter(p=>p!==hero);
       body=card(hero,'hero')+(rest.length?`<div class="grid" style="margin-top:9px">${rest.map(p=>card(p)).join('')}</div>`:'');
-    }else if(c==='Coins'&&it.some(p=>p.key===POPULAR)){
-      const pop=it.find(p=>p.key===POPULAR),rest=it.filter(p=>p!==pop);
-      body=`<div class="grid">${card(pop,'wide',{t:'Mais popular',pop:true})}${rest.map(p=>card(p)).join('')}</div>`;
+    }else if(c==='Coins'){
+      const asc=it.slice().sort((a,b)=>a.cents-b.cents);
+      const pop=asc.find(p=>p.key===POPULAR),big=asc[asc.length-1]; // mais popular + maior pacote ficam largos
+      const wide=new Set([pop&&pop.key,big&&big.key].filter(Boolean));
+      const mid=asc.filter(p=>!wide.has(p.key));
+      body='<div class="grid">'
+        +(pop?card(pop,'wide',{t:'Mais popular',pop:true}):'')
+        +mid.map(p=>card(p)).join('')
+        +(big&&big!==pop?card(big,'wide',{t:'Maior pacote'}):'')
+        +'</div>';
     }else{
       body=`<div class="grid">${it.map(p=>card(p)).join('')}</div>`;
     }
     const meta=c==='Arsenal Pass'?'arraste →':it.length+(it.length===1?' item':' itens');
     return `<section class="band ${BAND[c]||''}"><div class="bandh"><h2>${esc(c)}</h2><small>${meta}</small></div>${body}</section>`;
   }).join('');
-  $('cat').querySelectorAll('.prod').forEach(el=>el.onclick=()=>{
+  mount.querySelectorAll('.prod').forEach(el=>el.onclick=()=>onPick(el));
+}
+// catálogo da compra (etapa 2): clique escolhe o produto e vai para a confirmação
+function render(){
+  const bl=(conta&&conta.blocked)||{};
+  buildCatalog($('cat'),{bl,noCar:k=>addMode&&car.includes(k),onPick:el=>{
     const why=bl[el.dataset.k];
     if(why){$('err2').textContent=why;$('err2').scrollIntoView({behavior:'smooth',block:'center'});return;}
     const p=prodOf(el.dataset.k);
@@ -581,7 +601,15 @@ function render(){
     // avança direto para a confirmação
     fillConfirm();saveState();
     show(3);
-  });
+  }});
+}
+// mesma vitrine na página inicial (antes de buscar o ID): tocar num produto leva ao campo do ID
+function renderHome(){
+  const m=$('catHome');if(!m||!produtos.length)return;
+  buildCatalog(m,{head:'<h2 class="vhh">Produtos e preços</h2><p class="sub">Toque num produto e informe seu ID para comprar. Entrega automática em até 10 minutos.</p>',onPick:()=>{
+    const el=$('gameId');el.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>{try{el.focus();}catch{}},300);
+  }});
+  const v=document.querySelector('.vit');if(v)v.classList.add('hide'); // esconde a vitrine SEO quando a nova monta (o ld+json continua para buscadores)
 }
 
 /* etapa 3: confirmar + pagar */

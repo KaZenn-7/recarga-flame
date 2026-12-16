@@ -6,6 +6,7 @@ const SITE = 'https://recargaflame.com.br';
 const ORD = ['Coins', 'Coleções', 'Passes', 'Níveis de Passe'];
 const escH = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const brl = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
+const absImg = (img) => (/^https?:\/\//.test(img) ? img : SITE + img); // img já pode ser URL absoluta (ex.: counterflame.com)
 
 // prods: [{ key, nome, cents, cat, img }] (mesmo formato de /api/products)
 export function vitrineHtml(prods) {
@@ -27,7 +28,7 @@ export function ldJson(prods) {
   const list = {
     '@type': 'ItemList', name: 'Produtos e preços', itemListElement: prods.map((p, i) => ({
       '@type': 'ListItem', position: i + 1, item: {
-        '@type': 'Product', name: p.nome + ' — CounterFlame', category: p.cat, image: SITE + p.img,
+        '@type': 'Product', name: p.nome + ' — CounterFlame', category: p.cat, image: absImg(p.img),
         description: `${p.nome} do CounterFlame entregue na sua conta pelo ID, pago com Pix.`,
         offers: { '@type': 'Offer', price: (p.cents / 100).toFixed(2), priceCurrency: 'BRL', availability: 'https://schema.org/InStock', url: SITE + '/#precos', seller: { '@id': SITE + '/#org' } },
       },
@@ -71,7 +72,7 @@ export function pageHtml(html, prods) {
       const p = byKey[k];
       if (!p) return '';
       const json = JSON.stringify({
-        '@context': 'https://schema.org', '@type': 'Product', name: p.nome + ' — CounterFlame', image: SITE + p.img,
+        '@context': 'https://schema.org', '@type': 'Product', name: p.nome + ' — CounterFlame', image: absImg(p.img),
         description: `${p.nome} do CounterFlame entregue na sua conta pelo ID, pago com Pix.`,
         offers: { '@type': 'Offer', price: (p.cents / 100).toFixed(2), priceCurrency: 'BRL', availability: 'https://schema.org/InStock', url: SITE + '/', seller: { '@type': 'Organization', name: 'Recarga Flame' } },
       }).replace(/</g, '\\u003c');
