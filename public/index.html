@@ -56,10 +56,16 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .band:first-child{border-top:0}
 .band::before{content:"";position:absolute;inset:0;z-index:-2}
 .band::after{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(-55deg,rgba(255,255,255,.035) 0 2px,transparent 2px 13px)}
-.band.b-coins::before{background:linear-gradient(160deg,#3a2a17 0%,#241a10 55%,#171208 100%)}
-.band.b-pass::before{background:linear-gradient(160deg,#3d3113 0%,#241d0b 55%,#15110a 100%)}
-.band.b-arsenal::before{background:radial-gradient(120% 95% at 18% 0%,#14433c 0%,#0f2a26 55%,#0b1b19 100%)}
-.band.b-col::before{background:radial-gradient(120% 95% at 82% 0%,#1c3c61 0%,#102540 55%,#0b1726 100%)}
+/* faixas por seção, fiéis ao CounterFlame: topo claro/saturado desbotando pro escuro */
+.band.b-coins::before{background:linear-gradient(160deg,#545b64 0%,#363b42 55%,#20242a 100%)}
+.band.b-pass::before{background:linear-gradient(160deg,#8a6420 0%,#553b12 48%,#241a0a 100%)}
+.band.b-arsenal::before{background:radial-gradient(120% 95% at 18% 0%,#2a7a6c 0%,#17443f 52%,#0b221f 100%)}
+.band.b-col::before{background:radial-gradient(120% 95% at 82% 0%,#4f86b9 0%,#234469 48%,#0e1d30 100%)}
+/* placa de cor atrás da arte, por seção (como o CounterFlame) — faz a imagem destacar */
+.b-coins .prod .art{background:linear-gradient(180deg,#aeb4bb 0%,#7b828a 100%)}
+.b-pass .prod .art{background:linear-gradient(180deg,#d9b45a 0%,#9c7426 100%)}
+.b-arsenal .prod .art{background:linear-gradient(180deg,#5aa99b 0%,#2f776b 100%)}
+.b-col .prod .art{background:linear-gradient(180deg,#6f93bb 0%,#34506f 100%)}
 .bandh{display:flex;align-items:flex-end;justify-content:space-between;gap:4px 12px;margin-bottom:12px}
 .bandh h2{font-size:19px;font-weight:800;letter-spacing:.015em;margin:0;text-transform:uppercase;text-shadow:0 1px 0 rgba(0,0,0,.4)}
 .bandh small{margin-left:auto;font-size:12px;font-weight:600;color:var(--mut);text-align:right;white-space:nowrap}
