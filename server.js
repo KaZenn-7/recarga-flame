@@ -343,7 +343,7 @@ const addCspHtml = (html) => { CSP_HASHES = [...new Set([...CSP_HASHES, ...scrip
 addCspHtml(LOGIN_HTML); // página de login (views/login.js)
 addCspHtml(MANUTENCAO_HTML); // página de manutenção (views/manutencao.js)
 const cspLoja = () => `default-src 'self'; script-src 'self' ${CSP_HASHES.join(' ')}; style-src 'self' 'unsafe-inline'; `
-  + "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+  + "img-src 'self' data: https://counterflame.com https://*.counterflame.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 app.use((req, res, next) => {
   res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains'); // HSTS: só HTTPS por 1 ano (www também)
   res.set('X-Content-Type-Options', 'nosniff');
@@ -834,7 +834,7 @@ app.get('/painel', admin, (req, res) => {
 
 // JS do painel: só com sessão (quem não entrou não vê o código do painel)
 const PAINEL_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-  + "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+  + "img-src 'self' data: https://counterflame.com https://*.counterflame.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 const PAINEL_JS = fs.readFileSync(path.join('views', 'painel.client.js'), 'utf8');
 app.get('/painel/app.js', admin, (req, res) => {
   res.set('Cache-Control', 'private, no-cache');
