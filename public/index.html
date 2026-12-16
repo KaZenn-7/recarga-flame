@@ -94,11 +94,12 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .prod.wide .txt{padding:10px 14px 12px}
 .prod.wide .n{font-size:18px}
 /* hero: Gold Pass em destaque, full-width com título dourado */
-.prod.hero{grid-column:1/-1}
-.prod.hero .thumb{aspect-ratio:16/9;padding:10px 14px 0}
-.prod.hero .txt{padding:12px 14px 14px;gap:8px}
-.prod.hero .n{font-size:26px;line-height:.98;color:var(--gold);text-transform:uppercase;letter-spacing:.01em}
-.prod.hero .p{min-height:46px;font-size:17px}
+.prod.feat{grid-column:1/-1}
+.prod.feat .thumb{aspect-ratio:16/9;padding:10px 14px 0}
+.prod.feat .txt{padding:12px 14px 14px;gap:8px}
+.prod.feat .n{font-size:26px;line-height:.98;color:var(--gold);text-transform:uppercase;letter-spacing:.01em}
+.b-col .prod.feat .n{color:#cfe7ff}
+.prod.feat .p{min-height:46px;font-size:17px}
 /* carrossel horizontal (Arsenal Pass) */
 .rail{display:grid;grid-auto-flow:column;grid-auto-columns:47%;gap:9px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -18px;padding:2px 18px}
 .rail::-webkit-scrollbar{display:none}
@@ -171,7 +172,7 @@ input:focus{outline:0;border-color:#45454c}
 .prod.off .art{opacity:.4;filter:grayscale(.75)}
 .prod.off .p,.prod.off:hover .p{background:#3a3b3f;color:var(--mut);text-decoration:line-through}
 .prod .lock{position:absolute;top:0;left:0;right:0;bottom:38px;z-index:3;display:grid;place-items:center;font-size:30px;pointer-events:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.75))}
-.prod.wide .lock,.prod.hero .lock{bottom:46px}
+.prod.wide .lock,.prod.feat .lock{bottom:46px}
 .prod .tag{display:block;font-size:11px;font-weight:600;color:var(--mut);line-height:1.25;margin-top:1px}
 .bandst{display:block;margin:-2px 0 12px;padding:7px 11px;border-radius:9px;background:rgba(0,0,0,.3);font-size:12.5px;font-weight:600;color:#ededf0}
 .linkp{display:flex;gap:8px;align-items:center;margin-top:18px;padding:11px 13px;border:1px dashed var(--line);border-radius:10px;font-size:12.5px;color:var(--mut)}
@@ -550,7 +551,7 @@ async function loadProds(){
 const CAT_ORD=['Coins','Battle Pass','Arsenal Pass','Coleções'];
 const BAND={'Coins':'b-coins','Battle Pass':'b-pass','Arsenal Pass':'b-arsenal','Coleções':'b-col'};
 const POPULAR='c10000';            // pacote de Coins marcado como "Mais popular"
-const HERO={'Battle Pass':'gold'}; // produto que vira o card "hero" da seção
+const HERO={'Battle Pass':'gold','Coleções':'frostfire_full'}; // produto que vira o card de destaque (full-width) da seção
 const COIN_RAR=['#6f8aa6','#6f8aa6','#4f7fd9','#4f7fd9','#7d5bd6','#7d5bd6','#c2458f','#e0a23a']; // raridade por tamanho do pacote (como no CounterFlame)
 // monta o catálogo em `mount`; bl=bloqueios, noCar(k)=já no pedido, onPick(el)=clique, head=HTML antes das seções
 function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){
@@ -589,7 +590,8 @@ function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){
       body=`<div class="rail">${it.map(p=>card(p)).join('')}</div>`;
     }else if(HERO[c]&&it.some(p=>p.key===HERO[c])){
       const hero=it.find(p=>p.key===HERO[c]),rest=it.filter(p=>p!==hero);
-      body=card(hero,'hero')+(rest.length?`<div class="grid" style="margin-top:9px">${rest.map(p=>card(p)).join('')}</div>`:'');
+      const fcorner=c==='Coleções'?{t:'Mais popular',pop:true}:null; // coleção completa em destaque
+      body=card(hero,'feat',fcorner)+(rest.length?`<div class="grid" style="margin-top:9px">${rest.map(p=>card(p)).join('')}</div>`:'');
     }else if(c==='Coins'){
       const asc=it.slice().sort((a,b)=>a.cents-b.cents);
       const pop=asc.find(p=>p.key===POPULAR),big=asc[asc.length-1]; // mais popular + maior pacote ficam largos
