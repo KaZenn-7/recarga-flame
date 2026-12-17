@@ -6,7 +6,7 @@ import { userConfig, checkInvoice, payInvoice, provaPeloSaldo, cobrancasCF } fro
 import { tgApi, orderDest, tgSend } from './telegram.js';
 
 // O corpo fica sem recuo extra de propósito: é o trecho original do server.js.
-export function initAutopay({ env, db, PRODUCTS, riskOf, starsOf, STARS_LOW, starsFila, REAL, starsEff, syncStarsReal, sessionDown, markDelivered, paidKeyboard, tgFalha, paidText, tgIncerto, setMotivo, stopping, getPlayer, ticketNum, BP_NIVEIS, receiptOf, starsTx }) {
+export function initAutopay({ env, db, PRODUCTS, riskOf, starsOf, STARS_LOW, starsFila, REAL, starsEff, syncStarsReal, sessionDown, markDelivered, paidKeyboard, tgFalha, paidText, tgIncerto, setMotivo, stopping, getPlayer, ticketNum, BP_NIVEIS, receiptOf, starsTx, listarAssinaturas, cancelarAssinatura, tgSub }) {
 // ---------- Conferência da fatura no bot do CounterFlame (conta separada; NÃO paga) ----------
 // Compara com o pedido: valor em Stars (XTR) e nick da conta do ID. Nome do produto é só informativo
 // (o bot escreve "1 000 coins", a loja "1.000 Coins").
@@ -28,6 +28,20 @@ const autopayMax = () => Number(getSetting('autopay_max', AUTOPAY_MAX_DEF));
 const autopayDay = () => Number(getSetting('autopay_day', AUTOPAY_DAY_DEF));
 let invoicePayer = payInvoice;               // trocável nos testes
 const _setInvoicePayer = (fn) => { invoicePayer = fn || payInvoice; };
+// Assinatura entregue (ex.: Prime mensal): cancela a recorrência para o bot não ser cobrado de novo. Fire-and-forget.
+async function cancelarRecorrencia(id, r) {
+  if (!listarAssinaturas || !cancelarAssinatura) return;
+  try {
+    const subs = await listarAssinaturas(env);
+    const alvo = (r.slug && subs.find((s) => s.slug === r.slug && !s.cancelada))
+      || subs.filter((s) => !s.cancelada && s.stars === r.stars).sort((a, b) => (b.renovaEm || 0) - (a.renovaEm || 0))[0];
+    if (!alvo) { tgSub?.(`⚠️ Pedido #${id}: entreguei a assinatura, mas não achei a recorrência para cancelar. Confira /api/local/assinaturas e cancele na mão.`); return; }
+    await cancelarAssinatura(alvo.id, env);
+    tgSub?.(`✅ Pedido #${id}: assinatura entregue e recorrência CANCELADA (id ${alvo.id}, ${alvo.stars}★/${alvo.periodoDias}d). O cliente mantém o período pago; o bot não renova.`);
+  } catch (e) {
+    tgSub?.(`⚠️ Pedido #${id}: ENTREGUE, mas FALHOU cancelar a recorrência (${String(e?.message || e).slice(0, 90)}). Cancele na mão: /api/local/assinaturas → POST /api/local/assinaturas/cancelar.`);
+  }
+}
 // modo do pagamento: '0' desligado · '1' um toque · '2' automático (paga sozinho quando a conferência dá ✅)
 const autopayMode = () => (chkOn() ? getSetting('autopay', '0') : '0');
 const autopayOn = () => autopayMode() !== '0';
@@ -112,6 +126,7 @@ async function autopay(id, { aprovar = false, via = aprovar ? 'aprovado' : 'toqu
       } }, env);
     save('sent', r);
     markDelivered(id, via, [r.botReply && 'Bot do CF: ' + r.botReply, r.recuperado && `(o Telegram respondeu "${r.recuperado}", mas a fatura tem recibo: cobrado 1 vez)`, nota]);
+    if (r.sub) cancelarRecorrencia(id, r); // assinatura (Prime mensal): entregou → desliga a renovação (não bloqueia a resposta)
     if (extra.anterior) agendar(() => conferirAtraso(id, extra.anterior), ATRASO_MS);
     syncStarsReal(true);
     return { ok: true, ...r };

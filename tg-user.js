@@ -105,6 +105,20 @@ export function makeSerial(ms = JOB_MS) {
 }
 const serial = makeSerial();
 
+// Botão "Subscribe — N ★" (link de fatura t.me/$<slug>) = assinatura. Devolve {slug, stars, msgId, date} ou null.
+function buscaAssinatura(msgs) {
+  for (const m of msgs) {
+    for (const row of m.replyMarkup?.rows || []) {
+      for (const b of row.buttons || []) {
+        if (b.className !== 'KeyboardButtonUrl') continue;
+        const slug = /t\.me\/\$([\w-]+)/.exec(b.url || '')?.[1];
+        const st = /subscri/i.test(b.text || '') ? /(\d[\d\s]*)\s*★/.exec(b.text || '') : null;
+        if (slug && st) return { slug, stars: Number(st[1].replace(/\s/g, '')), msgId: m.id, date: m.date };
+      }
+    }
+  }
+  return null;
+}
 async function fetchInvoice(c, startParam) {
   const { Api } = await import('telegram');
   const { generateRandomLong } = await import('telegram/Helpers.js');
@@ -116,18 +130,17 @@ async function fetchInvoice(c, startParam) {
     const msgs = (await c.getMessages(CF_BOT, { limit: 8 })).filter((m) => m.id > before && !m.out).reverse();
     const texts = msgs.filter((m) => m.message).map((m) => m.message);
     if (texts.length) lastText = texts.at(-1);
+    const info = texts.find((t) => /Account:/i.test(t)) || '';
+    const account = (/Account:\s*(.+)/i.exec(info)?.[1] || '').trim().slice(0, 64);
+    const produto = info.split('\n')[0].trim().slice(0, 120);
     const inv = msgs.find((m) => m.media?.className === 'MessageMediaInvoice');
     if (inv) {
-      const info = texts.find((t) => /Account:/i.test(t)) || '';
-      return {
-        msgId: inv.id, date: inv.date,
-        currency: inv.media.currency,
-        stars: Number(inv.media.totalAmount?.toString()),
-        desc: String(inv.media.description || '').slice(0, 120),
-        produto: info.split('\n')[0].trim().slice(0, 120),
-        account: (/Account:\s*(.+)/i.exec(info)?.[1] || '').trim().slice(0, 64),
-      };
+      return { msgId: inv.id, date: inv.date, currency: inv.media.currency, stars: Number(inv.media.totalAmount?.toString()),
+        desc: String(inv.media.description || '').slice(0, 120), produto, account };
     }
+    // Assinatura (ex.: Prime mensal): não vem como fatura, e sim um botão "Subscribe — N ★" com link de fatura t.me/$<slug>.
+    const sub = buscaAssinatura(msgs);
+    if (sub) return { sub: true, slug: sub.slug, msgId: sub.msgId, date: sub.date, currency: 'XTR', stars: sub.stars, produto, account };
   }
   throw new Error(lastText ? `o bot respondeu sem fatura: "${lastText.slice(0, 100)}"` : 'o bot não respondeu em 15 s');
 }
@@ -209,7 +222,9 @@ export function payInvoice({ startParam, expectStars, expectAccount, onInvoice, 
       if (inv.currency !== 'XTR') throw safe(`moeda ${inv.currency}`);
       if (inv.stars !== expectStars) throw safe(`fatura de ${inv.stars}★, esperado ${expectStars}★`);
       if (String(inv.account).trim().toLowerCase() !== String(expectAccount).trim().toLowerCase()) throw safe(`conta "${inv.account}" ≠ "${expectAccount}"`);
-      invoice = new Api.InputInvoiceMessage({ peer: await c.getInputEntity(CF_BOT), msgId: inv.msgId });
+      invoice = inv.sub
+        ? new Api.InputInvoiceSlug({ slug: inv.slug })                                   // assinatura: fatura por slug (t.me/$...)
+        : new Api.InputInvoiceMessage({ peer: await c.getInputEntity(CF_BOT), msgId: inv.msgId });
       form = await c.invoke(new Api.payments.GetPaymentForm({ invoice }));
       if (form.className !== 'payments.PaymentFormStars') throw safe(`formulário inesperado (${form.className})`);
       const total = (form.invoice?.prices || []).reduce((a, p) => a + Number(p.amount.toString()), 0);
@@ -261,7 +276,7 @@ export function payInvoice({ startParam, expectStars, expectAccount, onInvoice, 
       }
       const saldo = provaPeloSaldo(saldoAntes, saldoDepois, expectStars);
       const d = decideAfterSendError(e, paid, cobrado === true ? true : saldo);
-      if (d === 'paid') return { stars: expectStars, account: inv.account, produto: inv.produto, botReply: '', recuperado: String(e?.errorMessage || e?.message || e).slice(0, 80) };
+      if (d === 'paid') return { stars: expectStars, account: inv.account, produto: inv.produto, botReply: '', recuperado: String(e?.errorMessage || e?.message || e).slice(0, 80), sub: inv.sub || undefined, slug: inv.slug || undefined };
       if (d === 'safe') throw safe(`Telegram recusou: ${e.errorMessage}`);
       throw Object.assign(e, { saldoAntes, saldoDepois, txPerdida: txId });
     }
@@ -273,7 +288,7 @@ export function payInvoice({ startParam, expectStars, expectAccount, onInvoice, 
       const msgs = (await c.getMessages(CF_BOT, { limit: 6 })).filter((m) => m.id > before && !m.out && m.message);
       botReply = msgs.at(0)?.message?.slice(0, 200) || '';
     }
-    return { stars: expectStars, account: inv.account, produto: inv.produto, botReply, envioMs, esperaMs: espera, esperaBotMs: esperaBot };
+    return { stars: expectStars, account: inv.account, produto: inv.produto, botReply, envioMs, esperaMs: espera, esperaBotMs: esperaBot, sub: inv.sub || undefined, slug: inv.slug || undefined };
   });
 }
 
@@ -290,7 +305,7 @@ async function lerAssinaturas(c) {
   for (let page = 0; page < 10; page++) {
     const r = await c.invoke(new Api.payments.GetStarsSubscriptions({ peer: new Api.InputPeerSelf(), offset }));
     for (const s of r.subscriptions || []) {
-      out.push({ id: String(s.id), titulo: s.title || s.invoiceSlug || null, stars: starsToInt(s.pricing?.amount),
+      out.push({ id: String(s.id), titulo: s.title || null, slug: s.invoiceSlug || null, stars: starsToInt(s.pricing?.amount),
         periodoDias: s.pricing?.period ? Math.round(s.pricing.period / 86400) : null,
         renovaEm: s.untilDate || null, cancelada: !!s.canceled, botCancelou: !!s.botCanceled });
     }
