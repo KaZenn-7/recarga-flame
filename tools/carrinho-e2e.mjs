@@ -79,7 +79,7 @@ const heroE = (t) => new Function(`return /${t}/.test(document.getElementById('h
 async function montar(page, id, passos) {
   await page.goto(BASE + '/', { waitUntil: 'networkidle0' });
   await page.type('#gameId', id);
-  await clk(page, '#buscar'); await esperarTela(page, 2);
+  await page.keyboard.press('Enter'); await esperarTela(page, 2); // busca automática (sem botão): Enter dispara na hora
   await page.waitForSelector('#cat .prod');
   for (const [i, p] of passos.entries()) {
     if (p.startsWith('+')) { await clk(page, `#ritens .qty button[data-k="${p.slice(1)}"][data-d="1"]`); continue; }

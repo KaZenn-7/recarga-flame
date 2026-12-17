@@ -46,6 +46,11 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .chip img{width:42px;height:42px;border-radius:8px;object-fit:cover;background:#242428;flex-shrink:0}
 .chip .nk{font-weight:700;font-size:15px;line-height:1.2;word-break:break-word}
 .chip .id{font-size:12px;color:var(--mut);margin-top:2px}
+.idfield{position:relative}
+.idfield input{padding-right:42px}
+.fieldspin{position:absolute;right:13px;top:50%;transform:translateY(-50%);display:flex}
+.fieldspin .ld{margin:0;border-color:rgba(255,255,255,.22);border-top-color:#fff}
+.sheet .chip{margin:14px 0 0}
 .chip .edit{margin-left:auto;flex-shrink:0;background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:7px;padding:7px 11px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 
 /* catálogo — seções temáticas com destaques (estrutura inspirada no shop do CounterFlame, na marca laranja) */
@@ -304,14 +309,13 @@ input:focus{outline:0;border-color:#45454c}
   <section id="e1">
     <h1 class="sr-only">Recarga de CounterFlame por Pix — Coins, Gold Pass, coleções e níveis de passe entregues na sua conta pelo ID, pagos com Pix</h1>
     <label for="gameId">ID no jogo</label>
-    <input id="gameId" inputmode="numeric" autocomplete="off" placeholder="ex.: 749125">
+    <div class="idfield"><input id="gameId" inputmode="numeric" autocomplete="off" placeholder="ex.: 749125"><span class="fieldspin hide" id="gameSpin"><span class="ld"></span></span></div>
     <details class="help">
       <summary>Onde encontro meu ID?</summary>
       <p>Abra o CounterFlame. Na <b>tela inicial</b>, o ID aparece no card do seu perfil, no topo, ao lado do botão Home — logo abaixo do seu nick. Digite só os números. <a href="/onde-encontrar-id-counterflame">Ver passo a passo</a>.</p>
       <img src="/img/help-id.jpg" alt="Card do perfil na tela inicial do jogo, com o ID destacado abaixo do nick" width="1016" height="184" loading="lazy">
     </details>
     <p class="sub" style="margin-top:8px">Primeira vez? <a href="/como-funciona">Veja como funciona</a>.</p>
-    <button class="btn btn-go" id="buscar" disabled>Buscar conta</button>
     <p class="err" id="err1"></p>
     <!--VITRINE-->
     <div id="catHome"></div>
@@ -411,9 +415,10 @@ input:focus{outline:0;border-color:#45454c}
     <h3 id="idSheetTitle">Informe o ID da sua conta</h3>
     <p class="shsub">Digite o ID da sua conta no CounterFlame para comprar. <a href="/onde-encontrar-id-counterflame">Onde encontro?</a></p>
     <label for="idSheetId">ID no jogo</label>
-    <input id="idSheetId" inputmode="numeric" autocomplete="off" placeholder="ex.: 749125">
+    <div class="idfield"><input id="idSheetId" inputmode="numeric" autocomplete="off" placeholder="ex.: 749125"><span class="fieldspin hide" id="idSheetSpin"><span class="ld"></span></span></div>
     <p class="err" id="idSheetErr"></p>
-    <button class="btn btn-go" id="idSheetBtn">Buscar conta</button>
+    <div class="chip hide" id="idSheetAcct"><img id="idSheetAv" alt="" data-fb="1"><div><div class="nk" id="idSheetNick"></div><div class="id">ID <span class="mono" id="idSheetPid"></span></div></div></div>
+    <button class="btn btn-go hide" id="idSheetConfirm">Confirmar compra</button>
     <button class="shx" data-close type="button">Cancelar</button>
   </div>
 </div>
@@ -541,9 +546,6 @@ async function initCupom(){
 }
 
 /* etapa 1: validar conta */
-$('gameId').oninput=()=>{$('buscar').disabled=!$('gameId').value.trim();};
-$('gameId').onkeydown=e=>{if(e.key==='Enter'&&!$('buscar').disabled)$('buscar').click();};
-
 // consulta a conta e popula `conta` (reusado pela etapa 1 e pelo card de ID)
 async function lookupConta(id){
   const{nickname,avatar,blocked,niveis,status}=await api('/api/player/'+encodeURIComponent(id));
@@ -552,46 +554,52 @@ async function lookupConta(id){
   if(!produtos.length)await loadProds();else render();
   return nickname;
 }
-$('buscar').onclick=async()=>{
-  $('err1').textContent='';const b=$('buscar');b.disabled=true;b.innerHTML='<span class="ld"></span>Buscando';
+// busca automática da conta no topo (sem botão): dispara ao parar de digitar um ID válido
+const RE_ID=/^\d{1,12}$/,RE_ID_AUTO=/^\d{4,12}$/;
+let buscaT=null;
+async function autoBusca(id){
+  id=(id==null?$('gameId').value:id).trim();
+  if(!RE_ID.test(id))return;
+  $('err1').textContent='';$('gameSpin').classList.remove('hide');
   try{
-    await lookupConta($('gameId').value.trim());
-    car=[];setAdd(false);saveState();$('err2').textContent='';
-    track('lookup');
-    show(2);
-  }catch(e){$('err1').textContent=e.message;}
-  finally{b.disabled=false;b.textContent='Buscar conta';}
-};
-/* card (bottom sheet) para informar o ID ao escolher um item sem conta — direto para a confirmação */
-let idSheetProd=null;
+    await lookupConta(id);
+    car=[];setAdd(false);saveState();$('err2').textContent='';track('lookup');
+    $('gameSpin').classList.add('hide');show(2);
+  }catch(e){$('gameSpin').classList.add('hide');if($('gameId').value.trim()===id)$('err1').textContent=e.message;}
+}
+$('gameId').oninput=()=>{clearTimeout(buscaT);$('err1').textContent='';const id=$('gameId').value.trim();if(RE_ID_AUTO.test(id))buscaT=setTimeout(()=>autoBusca(id),500);};
+$('gameId').onkeydown=e=>{if(e.key==='Enter'){clearTimeout(buscaT);autoBusca();}};
+
+/* card (bottom sheet) ao escolher um item sem conta: busca automática + 2ª confirmação (foto/nick/ID) */
+let idSheetProd=null,sheetT=null;
 function showSheet(on){const w=$('idSheetWrap');w.classList.toggle('hide',!on);w.setAttribute('aria-hidden',String(!on));document.body.style.overflow=on?'hidden':'';}
+function sheetReset(){$('idSheetAcct').classList.add('hide');$('idSheetConfirm').classList.add('hide');$('idSheetErr').textContent='';$('idSheetSpin').classList.add('hide');}
 function openIdSheet(k){
   idSheetProd=k;const p=prodOf(k);
   $('idSheetTitle').innerHTML=p?'Para comprar <b>'+esc(p.nome)+'</b>, informe seu ID':'Informe o ID da sua conta';
-  $('idSheetErr').textContent='';$('idSheetId').value=($('gameId').value||'').trim();
-  showSheet(true);setTimeout(()=>$('idSheetId').focus(),220);
+  sheetReset();$('idSheetId').value=($('gameId').value||'').trim();
+  showSheet(true);
+  if(RE_ID_AUTO.test($('idSheetId').value.trim()))sheetBusca(); // já tinha ID no topo: resolve de cara
+  else setTimeout(()=>$('idSheetId').focus(),220);
+}
+async function sheetBusca(id){
+  id=(id==null?$('idSheetId').value:id).trim();
+  if(!RE_ID.test(id))return;
+  sheetReset();$('idSheetSpin').classList.remove('hide');
+  try{
+    await lookupConta(id);$('gameId').value=id;
+    $('idSheetSpin').classList.add('hide');
+    $('idSheetAv').src=conta.avatar;$('idSheetNick').textContent=conta.nick;$('idSheetPid').textContent=id;
+    $('idSheetAcct').classList.remove('hide');
+    const why=conta.blocked&&conta.blocked[idSheetProd];
+    if(why)$('idSheetErr').textContent=why; else $('idSheetConfirm').classList.remove('hide');
+  }catch(e){$('idSheetSpin').classList.add('hide');if($('idSheetId').value.trim()===id)$('idSheetErr').textContent=e.message;}
 }
 $('idSheetWrap').querySelectorAll('[data-close]').forEach(el=>el.onclick=()=>showSheet(false));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('idSheetWrap').classList.contains('hide'))showSheet(false);});
-$('idSheetId').onkeydown=e=>{if(e.key==='Enter')$('idSheetBtn').click();};
-$('idSheetId').oninput=()=>{$('idSheetErr').textContent='';};
-$('idSheetBtn').onclick=async()=>{
-  $('idSheetErr').textContent='';const b=$('idSheetBtn');b.disabled=true;b.innerHTML='<span class="ld"></span>Buscando';
-  try{
-    const id=$('idSheetId').value.trim();
-    await lookupConta(id);
-    $('gameId').value=id;
-    const why=conta.blocked&&conta.blocked[idSheetProd];
-    if(why){ // item não comprável nessa conta: fecha o card e mostra o catálogo com o motivo
-      showSheet(false);car=[];setAdd(false);saveState();$('err2').textContent=why;show(2);
-      setTimeout(()=>$('err2').scrollIntoView({behavior:'smooth',block:'center'}),60);return;
-    }
-    car=[idSheetProd];track('select');
-    saveState();$('err3').textContent='';fillConfirm();
-    showSheet(false);show(3);
-  }catch(e){$('idSheetErr').textContent=e.message;}
-  finally{b.disabled=false;b.textContent='Buscar conta';}
-};
+$('idSheetId').oninput=()=>{clearTimeout(sheetT);sheetReset();const id=$('idSheetId').value.trim();if(RE_ID_AUTO.test(id))sheetT=setTimeout(()=>sheetBusca(id),500);};
+$('idSheetId').onkeydown=e=>{if(e.key==='Enter'){clearTimeout(sheetT);sheetBusca();}};
+$('idSheetConfirm').onclick=()=>{car=[idSheetProd];track('select');saveState();$('err3').textContent='';fillConfirm();showSheet(false);show(3);};
 
 $('trocar').onclick=()=>{car=[];setAdd(false);clearOrder();setLink(null);show(1);};
 // adicionando item ao pedido: "Voltar" volta para a confirmação, sem perder o que já foi escolhido
@@ -939,7 +947,7 @@ async function restore(){
   // bloqueios podem ter mudado desde que o estado foi salvo: atualiza em segundo plano
   api('/api/player/'+encodeURIComponent(conta.id)).then(p=>{conta.blocked=p.blocked||{};conta.niveis=p.niveis??null;conta.status=p.status||null;render();saveState();}).catch(()=>{});
   // preenche dados da conta nas telas
-  $('gameId').value=conta.id;$('buscar').disabled=false;
+  $('gameId').value=conta.id;
   $('av2').src=conta.avatar;$('nick2').textContent=conta.nick;$('pid2').textContent=conta.id;
   // itens escolhidos (estado antigo guardava só selKey)
   car=(Array.isArray(s.car)?s.car:s.selKey?[s.selKey]:[]).filter(k=>prodOf(k)).slice(0,CAR_MAX);
@@ -965,7 +973,7 @@ async function openFromLink({tk,car:ehCar}){
     curTok=tk;show(4);$('onum').textContent='';finish('notfound');return true;
   }
   conta={id:o.gameId,nick:o.nick,avatar:o.avatar,blocked:{}};
-  $('gameId').value=conta.id;$('buscar').disabled=false;
+  $('gameId').value=conta.id;
   $('av2').src=conta.avatar;$('nick2').textContent=conta.nick;$('pid2').textContent=conta.id;
   car=(ehCar?o.itens.map(i=>i.product):[o.product]).filter(k=>prodOf(k));
   if(car.length)fillConfirm();
