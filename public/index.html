@@ -270,6 +270,7 @@ input:focus{outline:0;border-color:#45454c}
 .terms{font-size:11.5px;color:var(--dim);text-align:center;margin:10px 0 0;line-height:1.5}.terms a{color:var(--mut)}
 /* título da home + vitrine de preços (renderizada no servidor) */
 .h1{font-size:21px;line-height:1.25;letter-spacing:-.015em;margin:0 0 6px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .lead{font-size:13.5px;color:var(--mut);margin:0 0 20px}
 .vit{margin-top:30px;padding-top:20px;border-top:1px solid var(--line)}
 .vit h3{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
@@ -301,8 +302,7 @@ input:focus{outline:0;border-color:#45454c}
 
   <!-- 1: ID da conta -->
   <section id="e1">
-    <h1 class="h1">Recarga de CounterFlame por Pix</h1>
-    <p class="lead">Coins, Gold Pass, coleções e níveis de passe direto na sua conta pelo ID. Entrega automática em até 10 minutos.</p>
+    <h1 class="sr-only">Recarga de CounterFlame por Pix — Coins, Gold Pass, coleções e níveis de passe entregues na sua conta pelo ID, pagos com Pix</h1>
     <label for="gameId">ID no jogo</label>
     <input id="gameId" inputmode="numeric" autocomplete="off" placeholder="ex.: 749125">
     <details class="help">
