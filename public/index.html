@@ -51,6 +51,17 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .fieldspin{position:absolute;right:13px;top:50%;transform:translateY(-50%);display:flex}
 .fieldspin .ld{margin:0;border-color:rgba(255,255,255,.22);border-top-color:#fff}
 .sheet .chip{margin:14px 0 0}
+/* banner de evento (Frostfire) acima do ID */
+.ffbanner{display:flex;align-items:stretch;width:100%;text-align:left;border:0;cursor:pointer;color:var(--txt);font:inherit;margin:2px 0 18px;border-radius:14px;overflow:hidden;position:relative;isolation:isolate;background:radial-gradient(120% 130% at 85% 0%,#2d5f8c 0%,#17406a 45%,#0b1d31 100%);transition:transform .12s}
+.ffbanner::after{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(-55deg,rgba(255,255,255,.05) 0 2px,transparent 2px 13px)}
+.ffbanner:active{transform:scale(.99)}
+.ffb-art{flex:none;width:108px;display:flex;align-items:center;justify-content:center;padding:8px}
+.ffb-art img{width:100%;height:auto;max-height:104px;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.ffb-txt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:14px 14px 14px 2px}
+.ffb-k{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#bfe0ff}
+.ffb-t{font-size:20px;line-height:1.05;color:#eaf4ff;font-weight:800}
+.ffb-sub{font-size:12.5px;color:rgba(234,244,255,.82)}
+.ffb-cta{margin-top:7px;align-self:flex-start;background:var(--orange);color:#fff;font-weight:800;font-size:13px;padding:7px 12px;border-radius:8px}
 .chip .edit{margin-left:auto;flex-shrink:0;background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:7px;padding:7px 11px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 
 /* catálogo — seções temáticas com destaques (estrutura inspirada no shop do CounterFlame, na marca laranja) */
@@ -308,6 +319,7 @@ input:focus{outline:0;border-color:#45454c}
   <!-- 1: ID da conta -->
   <section id="e1">
     <h1 class="sr-only">Recarga de CounterFlame por Pix — Coins, Gold Pass, coleções e níveis de passe entregues na sua conta pelo ID, pagos com Pix</h1>
+    <div id="ffBanner"></div>
     <label for="gameId">ID no jogo</label>
     <div class="idfield"><input id="gameId" inputmode="numeric" autocomplete="off" placeholder="ex.: 749125"><span class="fieldspin hide" id="gameSpin"><span class="ld"></span></span></div>
     <details class="help">
@@ -615,7 +627,7 @@ document.querySelectorAll('.vgrid li').forEach(li=>li.onclick=()=>{scrollTo({top
 
 /* etapa 2: catálogo */
 async function loadProds(){
-  try{produtos=await api('/api/products');render();renderHome();}
+  try{produtos=await api('/api/products');render();renderHome();renderFfBanner();}
   catch(e){$('cat').innerHTML='<p class="err">'+e.message+'</p>';}
 }
 /* vitrine por seções: cada categoria vira uma "band" com estilo próprio e alguns itens em destaque */
@@ -719,6 +731,14 @@ function renderHome(){
   const m=$('catHome');if(!m||!produtos.length)return;
   buildCatalog(m,{onPick:el=>openIdSheet(el.dataset.k)});
   const v=document.querySelector('.vit');if(v)v.classList.add('hide'); // esconde a vitrine SEO quando a nova monta (o ld+json continua para buscadores)
+}
+// banner do evento Frostfire acima do ID (só se a coleção completa estiver ativa); toque abre o card de ID
+function renderFfBanner(){
+  const b=$('ffBanner');if(!b)return;
+  const ff=prodOf('frostfire_full');
+  if(!ff){b.innerHTML='';return;}
+  b.innerHTML=`<button class="ffbanner" type="button" aria-label="Comprar ${esc(ff.nome)}"><span class="ffb-art"><img src="${esc(ff.img)}" alt="" loading="lazy" data-hide-err></span><span class="ffb-txt"><span class="ffb-k">Coleção em destaque</span><b class="ffb-t">${esc(ff.nome)}</b><span class="ffb-sub">Coleção completa · ${brl(ff.cents)}</span><span class="ffb-cta">Garantir agora →</span></span></button>`;
+  b.querySelector('.ffbanner').onclick=()=>openIdSheet('frostfire_full');
 }
 
 /* etapa 3: confirmar + pagar */
