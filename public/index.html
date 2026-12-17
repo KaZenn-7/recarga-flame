@@ -710,7 +710,7 @@ function render(){
 // mesma vitrine na página inicial (antes de buscar o ID): tocar num produto leva ao campo do ID
 function renderHome(){
   const m=$('catHome');if(!m||!produtos.length)return;
-  buildCatalog(m,{head:'<h2 class="vhh">Produtos e preços</h2><p class="sub">Toque num produto e informe seu ID para comprar. Entrega automática em até 10 minutos.</p>',onPick:el=>openIdSheet(el.dataset.k)});
+  buildCatalog(m,{onPick:el=>openIdSheet(el.dataset.k)});
   const v=document.querySelector('.vit');if(v)v.classList.add('hide'); // esconde a vitrine SEO quando a nova monta (o ld+json continua para buscadores)
 }
 
