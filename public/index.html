@@ -337,10 +337,11 @@ input:focus{outline:0;border-color:#45454c}
     <div class="sdot" id="d3"></div><div class="sdot" id="d4"></div>
   </div>
 
+  <div id="ffBanner"></div>
+
   <!-- 1: ID da conta -->
   <section id="e1">
     <h1 class="sr-only">Recarga de CounterFlame por Pix — Coins, Gold Pass, coleções e níveis de passe entregues na sua conta pelo ID, pagos com Pix</h1>
-    <div id="ffBanner"></div>
     <label for="gameId">ID no jogo</label>
     <div class="idfield"><input id="gameId" inputmode="numeric" autocomplete="off" placeholder="ex.: 749125"><span class="fieldspin hide" id="gameSpin"><span class="ld"></span></span></div>
     <details class="help">
@@ -470,7 +471,7 @@ const prodOf=k=>produtos.find(p=>p.key===k)||null;
 const carProds=()=>car.map(prodOf).filter(Boolean);
 
 async function api(u,o){const r=await fetch(u,o);let j={};try{j=await r.json();}catch{}if(!r.ok){const e=new Error(j.error||'Algo deu errado. Tente de novo.');e.status=r.status;e.field=j.field;throw e;}return j;}
-function show(n){for(const i of[1,2,3,4])$('e'+i).classList.toggle('hide',i!==n);for(const i of[1,2,3,4])$('d'+i).classList.toggle('on',i<=n);syncNav(n===1?$('catHome'):n===2?$('cat'):null);scrollTo({top:0,behavior:'smooth'});}
+function show(n){for(const i of[1,2,3,4])$('e'+i).classList.toggle('hide',i!==n);for(const i of[1,2,3,4])$('d'+i).classList.toggle('on',i<=n);syncNav(n===1?$('catHome'):n===2?$('cat'):null);$('ffBanner').classList.toggle('hide',n>=3);scrollTo({top:0,behavior:'smooth'});}
 
 /* imagem que não carregou: avatar vira "?", foto de produto some (sem handler embutido no HTML: a CSP não permite) */
 const AV_FB='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2242%22 height=%2242%22><rect width=%2242%22 height=%2242%22 rx=%228%22 fill=%22%23242428%22/><text x=%2221%22 y=%2228%22 font-size=%2220%22 text-anchor=%22middle%22 fill=%22%236c6c74%22>?</text></svg>';
@@ -652,7 +653,7 @@ async function loadProds(){
   catch(e){$('cat').innerHTML='<p class="err">'+e.message+'</p>';}
 }
 /* vitrine por seções: cada categoria vira uma "band" com estilo próprio e alguns itens em destaque */
-const CAT_ORD=['Coins','Coleções','Battle Pass','Arsenal Pass','Prime'];
+const CAT_ORD=['Coins','Coleções','Prime','Battle Pass','Arsenal Pass'];
 const BAND={'Coins':'b-coins','Battle Pass':'b-pass','Arsenal Pass':'b-arsenal','Coleções':'b-col','Prime':'b-prime'};
 const POPULAR='c10000';            // pacote de Coins marcado como "Mais popular"
 const HERO={'Battle Pass':'gold','Coleções':'frostfire_full'}; // produto que vira o card de destaque (full-width) da seção
@@ -758,13 +759,20 @@ function renderHome(){
   buildCatalog(m,{onPick:el=>openIdSheet(el.dataset.k)});
   const v=document.querySelector('.vit');if(v)v.classList.add('hide'); // esconde a vitrine SEO quando a nova monta (o ld+json continua para buscadores)
 }
-// banner do evento Frostfire acima do ID (só se a coleção completa estiver ativa); toque abre o card de ID
+// clique do banner: sem conta → card de ID; com conta → compra direta da coleção (ou motivo se bloqueada)
+function bannerFrostfire(){
+  if(!conta){openIdSheet('frostfire_full');return;}
+  const why=(conta.blocked||{})['frostfire_full'];
+  if(why){show(2);$('err2').textContent=why;setTimeout(()=>$('err2').scrollIntoView({behavior:'smooth',block:'center'}),60);return;}
+  car=['frostfire_full'];track('select');setAdd(false);$('err2').textContent='';$('err3').textContent='';fillConfirm();saveState();show(3);
+}
+// banner do evento Frostfire (persistente no topo); só se a coleção completa estiver ativa
 function renderFfBanner(){
   const b=$('ffBanner');if(!b)return;
   const ff=prodOf('frostfire_full');
   if(!ff){b.innerHTML='';return;}
   b.innerHTML=`<button class="ffbanner" type="button" aria-label="Comprar ${esc(ff.nome)}"><span class="ffb-art"><img src="${esc(ff.img)}" alt="" loading="lazy" data-hide-err></span><span class="ffb-txt"><span class="ffb-k">Coleção em destaque</span><b class="ffb-t">${esc(ff.nome)}</b><span class="ffb-sub">Coleção completa · ${brl(ff.cents)}</span><span class="ffb-cta">Garantir agora →</span></span></button>`;
-  b.querySelector('.ffbanner').onclick=()=>openIdSheet('frostfire_full');
+  b.querySelector('.ffbanner').onclick=bannerFrostfire;
 }
 
 /* etapa 3: confirmar + pagar */
