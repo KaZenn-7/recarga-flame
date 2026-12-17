@@ -169,10 +169,11 @@ const _setPlayerTtl = (ms) => { PLAYER_TTL = ms; playerCache.clear(); };
 
 // Vitrine: categorias nesta ordem e, dentro de cada uma, do mais barato ao mais caro (produto novo entra no lugar certo sozinho);
 // em Battle Pass, o Gold Pass vem antes dos níveis (pedido do operador)
-const CATEGORIAS = ['Coins', 'Coleções', 'Battle Pass', 'Arsenal Pass'];
+const CATEGORIAS = ['Coins', 'Coleções', 'Battle Pass', 'Arsenal Pass', 'Prime'];
 function categoria(p) {
   if (p.tipo === 'wildfire') return 'Coleções';
   if (p.tipo === 'arsenal') return 'Arsenal Pass';
+  if (p.tipo === 'prime') return 'Prime';
   if (p.tipo === 'gold' || p.niveis) return 'Battle Pass'; // Gold Pass e níveis de passe
   return 'Coins';
 }
@@ -913,7 +914,7 @@ function parseProduct(b) {
   const cents = Math.round(Number(b.cents));
   const stars = Math.round(Number(b.stars) || 0);
   const niveis = Math.round(Number(b.niveis) || 0);
-  const tipo = ['', 'wildfire', 'arsenal', 'gold'].includes(b.tipo) ? b.tipo : '';
+  const tipo = ['', 'wildfire', 'arsenal', 'gold', 'prime'].includes(b.tipo) ? b.tipo : '';
   const img = String(b.img || '').trim();
   const ativo = b.ativo ? 1 : 0;
   if (!/^[a-z0-9_]{2,24}$/.test(key)) return { err: 'Chave inválida (use a-z, 0-9, _, 2-24 caracteres).' };

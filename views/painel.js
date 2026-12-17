@@ -325,6 +325,7 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
         <option value="wildfire">Wildfire</option>
         <option value="arsenal">Arsenal Pass</option>
         <option value="gold">Gold Pass</option>
+        <option value="prime">Prime</option>
       </select></div>
       <div class="fg"><label>Níveis de passe</label><input id="f_niveis" inputmode="numeric" placeholder="0" autocomplete="off"><div class="hint">0 se não for nível.</div></div>
     </div>
