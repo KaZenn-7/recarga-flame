@@ -87,8 +87,11 @@ async function montar(page, id, passos) {
     await clk(page, `#cat .prod[data-k="${p}"]`); await esperarTela(page, 3);
   }
 }
+// marca a confirmação de posse da conta (destrava o "Gerar Pix")
+const marcarConf = (page) => page.$eval('#confOwn', (e) => { e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); });
 async function gerarPix(page, email) {
   await page.$eval('#email', (e, v) => { e.value = v; }, email);
+  await marcarConf(page);
   await clk(page, '#pagar'); await esperarTela(page, 4);
 }
 
@@ -193,6 +196,7 @@ try {
     ok(await vis(page, 'novoPix'), 'página: botão "Gerar novo Pix"');
     await clk(page, '#novoPix'); await esperarTela(page, 3);
     ok(await txt(page, '#ritens .qty b') === '2' && (await page.$$('#ritens .line')).length === 2, 'volta para a confirmação com os mesmos itens');
+    await marcarConf(page);
     await clk(page, '#pagar'); await esperarTela(page, 4);
     const novo = ultimoCar();
     ok(novo.id !== car.id && itensDB(novo.id).map((o) => o.product).join() === 'c1000,c1000,bp1', 'novo Pix: carrinho novo com os mesmos 3 itens');
@@ -224,6 +228,7 @@ try {
     await montar(page, id, ['c1000']);
     const nPed = db.prepare('SELECT COUNT(*) n FROM orders').get().n;
     const nEv = db.prepare("SELECT COUNT(*) n FROM events WHERE ev='err_email'").get().n;
+    await marcarConf(page);
     await page.$eval('#email', (e) => { e.value = ''; });
     await clk(page, '#pagar');
     ok(/Informe seu e-mail/.test(await txt(page, '#emailErr')) && await page.evaluate(() => document.activeElement.id === 'email'), 'vazio: aviso junto do campo e foco no e-mail');

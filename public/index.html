@@ -216,6 +216,9 @@ input:focus{outline:0;border-color:#45454c}
 .linkp span{flex:1}
 .linkp button{flex-shrink:0;padding:8px 12px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);border-radius:5px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .prazo{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:12px 14px;margin-top:16px;font-size:13px;color:var(--mut);line-height:1.55}
+.confchk{display:flex;gap:11px;align-items:flex-start;margin-top:12px;padding:12px 13px;border:1px solid var(--line);border-radius:7px;background:var(--panel);font-size:12.5px;line-height:1.5;color:var(--mut);cursor:pointer}
+.confchk input{margin:1px 0 0;width:19px;height:19px;flex-shrink:0;accent-color:var(--orange);cursor:pointer}
+.confchk b{color:var(--txt);font-weight:700}
 .prazo b{color:var(--txt)}.prazo ul{margin:6px 0;padding-left:18px}
 .sup{margin-top:22px;font-size:13px;color:var(--mut);text-align:center}
 .supb{display:flex;gap:8px;margin-top:9px}
@@ -399,7 +402,8 @@ input:focus{outline:0;border-color:#45454c}
     <p class="sug hide" id="emailSug">Você quis dizer <b id="emailSugTxt"></b>? <button type="button" id="emailSugOk">Usar</button></p>
     <p class="hint">Exigido pelo Mercado Pago para gerar o Pix. Usamos só para avisar sobre o seu pedido, como a confirmação de entrega.</p>
     <div class="prazo"><b>Entrega automática em até 10 minutos</b> após a confirmação do pagamento, a qualquer hora.</div>
-    <div class="paybar"><button class="btn btn-go" id="pagar">Gerar Pix</button></div>
+    <label class="confchk"><input type="checkbox" id="confOwn"><span>A conta <b id="confNick"></b> (<span class="mono" id="confId"></span>) é minha, ou tenho a autorização do dono para comprar. A entrega é <b>imediata</b> e, uma vez creditada, <b>não há reembolso</b>; se eu contestar o pagamento no banco (chargeback), a compra é <b>cancelada</b> e a conta é <b>bloqueada</b>.</span></label>
+    <div class="paybar"><button class="btn btn-go" id="pagar" disabled>Gerar Pix</button></div>
     <p class="terms">Ao gerar o Pix você concorda com os <a href="/termos-de-uso" target="_blank">Termos de uso</a> e a <a href="/politica-de-privacidade" target="_blank">Política de privacidade</a>. Confira o ID: o item é entregue na conta mostrada acima.</p>
     <p class="err" id="err3"></p>
   </section>
@@ -542,8 +546,9 @@ function fillPrice(){
   $('pagar').textContent='Gerar Pix de '+brl(tot);
   $('cupin').classList.toggle('hide',!!cupom);
 }
-// confirmação (etapa 3): conta + itens
-function fillConfirm(){$('av3').src=conta.avatar;$('nick3').textContent=conta.nick;$('pid3').textContent='ID '+conta.id;fillPrice();}
+// confirmação (etapa 3): conta + itens. Reseta a confirmação de posse e trava o "Gerar Pix" até marcar.
+function fillConfirm(){$('av3').src=conta.avatar;$('nick3').textContent=conta.nick;$('pid3').textContent='ID '+conta.id;$('confNick').textContent=conta.nick;$('confId').textContent='ID '+conta.id;$('confOwn').checked=false;$('pagar').disabled=true;fillPrice();}
+$('confOwn').onchange=()=>{$('pagar').disabled=!$('confOwn').checked;};
 function syncCupFields(){for(const id of['cupin','cupin2'])$(id).classList.toggle('hide',!!cupom);const v=$('precos');if(v)v.classList.toggle('hide',!!cupom);}
 function setCupom(c){
   cupom=c;
