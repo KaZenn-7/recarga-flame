@@ -283,6 +283,33 @@ export function payInvoice({ startParam, expectStars, expectAccount, onInvoice, 
 export function starsTransactions(q = {}, env = process.env) {
   return serial(async () => lerHistorico(await getClient(env), q));
 }
+// ---- Assinaturas de Stars (recorrências) da conta do bot: listar e cancelar (ex.: Prime mensal) ----
+async function lerAssinaturas(c) {
+  const { Api } = await import('telegram');
+  const out = []; let offset = '';
+  for (let page = 0; page < 10; page++) {
+    const r = await c.invoke(new Api.payments.GetStarsSubscriptions({ peer: new Api.InputPeerSelf(), offset }));
+    for (const s of r.subscriptions || []) {
+      out.push({ id: String(s.id), titulo: s.title || s.invoiceSlug || null, stars: starsToInt(s.pricing?.amount),
+        periodoDias: s.pricing?.period ? Math.round(s.pricing.period / 86400) : null,
+        renovaEm: s.untilDate || null, cancelada: !!s.canceled, botCancelou: !!s.botCanceled });
+    }
+    if (!r.subscriptionsNextOffset) break;
+    offset = r.subscriptionsNextOffset;
+  }
+  return out;
+}
+export function listarAssinaturas(env = process.env) {
+  return serial(async () => lerAssinaturas(await getClient(env)));
+}
+export function cancelarAssinatura(subscriptionId, env = process.env) {
+  return serial(async () => {
+    const { Api } = await import('telegram');
+    const c = await getClient(env);
+    await c.invoke(new Api.payments.ChangeStarsSubscription({ peer: new Api.InputPeerSelf(), subscriptionId: String(subscriptionId), canceled: true }));
+    return { ok: true, id: String(subscriptionId) };
+  });
+}
 async function lerHistorico(c, { desde = 0, ate = 0, limite = 200, paginas = 10 } = {}) {
   const { Api } = await import('telegram');
   const out = []; let offset = '';

@@ -7,7 +7,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import Database from 'better-sqlite3';
 import { migrate } from './src/db.js';
-import { invoicePaid, starsTransactions, botMessages, contaPropria } from './tg-user.js';
+import { invoicePaid, starsTransactions, botMessages, contaPropria, listarAssinaturas, cancelarAssinatura } from './tg-user.js';
 import { initLogin } from './src/login.js';
 import { initEmail } from './src/email.js';
 import { painelHtml } from './views/painel.js';
@@ -305,6 +305,10 @@ let botMsgReader = botMessages;                  // trocável nos testes
 const _setBotMsgReader = (fn) => { botMsgReader = fn || botMessages; };
 let contaReader = contaPropria;                  // trocável nos testes
 const _setContaReader = (fn) => { contaReader = fn || contaPropria; };
+let assinaturasReader = listarAssinaturas;       // trocável nos testes
+const _setAssinaturasReader = (fn) => { assinaturasReader = fn || listarAssinaturas; };
+let assinaturaCanceler = cancelarAssinatura;     // trocável nos testes
+const _setAssinaturaCanceler = (fn) => { assinaturaCanceler = fn || cancelarAssinatura; };
 // (paidKeyboard/tgFalha/paidText/tgIncerto/setMotivo/stopping são declarados mais abaixo: vão como funções que repassam)
 const { pausado, vigiaPagamentos, resolverIncerto, conferirAtraso, provaCobranca, chkOn, _setInvoiceChecker, _setInvoicePayer, getSetting, setSetting, autopayMode, autopayOn, autoMode, autopayMax, autopayDay, autopay24, canAutopay, canApprove, carrinhoAprovavel, aprovarCarrinho, autopay, chkOf, chkLine, conferir, saldoLine } = initAutopay({ env, db, PRODUCTS, riskOf, starsOf, STARS_LOW, starsFila, REAL, starsEff, syncStarsReal,
   sessionDown, markDelivered, paidKeyboard: (o) => paidKeyboard(o), tgFalha: (...a) => tgFalha(...a), paidText: (o) => paidText(o),
@@ -1220,6 +1224,20 @@ app.get('/api/local/stars-transacoes', async (req, res, next) => {
     res.status(502).json({ error: String(e?.message || e).slice(0, 120) });
   }
 });
+// Assinaturas de Stars da conta do bot (recorrências, ex.: Prime mensal). Só leitura, só da própria VPS.
+app.get('/api/local/assinaturas', async (req, res, next) => {
+  if (!local(req)) return next();
+  if (!chkOn()) return res.status(400).json({ error: 'Conta de usuário não configurada.' });
+  try { res.json(await assinaturasReader(env)); } catch (e) { res.status(502).json({ error: String(e?.message || e).slice(0, 120) }); }
+});
+// Cancela a recorrência de uma assinatura de Stars (não devolve as já pagas; só para de renovar). Só da própria VPS.
+app.post('/api/local/assinaturas/cancelar', async (req, res, next) => {
+  if (!local(req)) return next();
+  if (!chkOn()) return res.status(400).json({ error: 'Conta de usuário não configurada.' });
+  const id = String(req.body?.id || req.query.id || '').trim();
+  if (!id) return res.status(400).json({ error: 'Informe o id da assinatura.' });
+  try { res.json(await assinaturaCanceler(id, env)); } catch (e) { res.status(502).json({ error: String(e?.message || e).slice(0, 120) }); }
+});
 
 // ---------- Registro do que foi publicado ----------
 // Várias sessões fazem commits nesta pasta e um restart publica tudo o que está no código. Ao subir, compara o commit
@@ -1278,4 +1296,4 @@ if (process.env.NODE_ENV !== 'test') {
 
 refreshStarCost(false); // custo por Star a partir das recargas (depois de tudo declarado)
 
-export { avisarVolta, checarExtrato, extratoTick, fiscalTick, _setCotacao, _setContaReader, _setBotMsgReader, _setStarsTxReader, _setPlayerTtl, registrarDeploy, saude, lembreteDadosMsg, lembreteDadosTick, vigiaPagamentos, erroNaoTratado, gracefulStop, _resetStopping, app, db, makePartnerCtx, freezeClosedMonths, fechamentoMsg, fechamentoTick, primeiroDiaUtil, enviarExtratos, extratoEmail, _setRefundCaller, reembolsar, remindPending, starsForecast, riskOf, RISK, refreshStarCost, handleTgUpdate, entregaState, dailySummary, summaryTick, _setReceiptChecker, _setStarsReader, _setInvoiceChecker, _setInvoicePayer, conferir, autopay, pausado, resolverIncerto, conferirAtraso, provaCobranca, syncStarsReal, loadProducts, PRODUCTS, adminFails, challenges, expirePending, deliveredEmail, sendMail, floorCents, profitCents };
+export { avisarVolta, checarExtrato, extratoTick, fiscalTick, _setCotacao, _setContaReader, _setBotMsgReader, _setStarsTxReader, _setAssinaturasReader, _setAssinaturaCanceler, _setPlayerTtl, registrarDeploy, saude, lembreteDadosMsg, lembreteDadosTick, vigiaPagamentos, erroNaoTratado, gracefulStop, _resetStopping, app, db, makePartnerCtx, freezeClosedMonths, fechamentoMsg, fechamentoTick, primeiroDiaUtil, enviarExtratos, extratoEmail, _setRefundCaller, reembolsar, remindPending, starsForecast, riskOf, RISK, refreshStarCost, handleTgUpdate, entregaState, dailySummary, summaryTick, _setReceiptChecker, _setStarsReader, _setInvoiceChecker, _setInvoicePayer, conferir, autopay, pausado, resolverIncerto, conferirAtraso, provaCobranca, syncStarsReal, loadProducts, PRODUCTS, adminFails, challenges, expirePending, deliveredEmail, sendMail, floorCents, profitCents };
