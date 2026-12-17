@@ -7,7 +7,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import Database from 'better-sqlite3';
 import { migrate } from './src/db.js';
-import { invoicePaid, starsTransactions, botMessages, contaPropria, listarAssinaturas, cancelarAssinatura, botMessagesDebug } from './tg-user.js';
+import { invoicePaid, starsTransactions, botMessages, contaPropria, listarAssinaturas, cancelarAssinatura } from './tg-user.js';
 import { initLogin } from './src/login.js';
 import { initEmail } from './src/email.js';
 import { painelHtml } from './views/painel.js';
@@ -1230,12 +1230,6 @@ app.get('/api/local/assinaturas', async (req, res, next) => {
   if (!local(req)) return next();
   if (!chkOn()) return res.status(400).json({ error: 'Conta de usuário não configurada.' });
   try { res.json(await assinaturasReader(env)); } catch (e) { res.status(502).json({ error: String(e?.message || e).slice(0, 120) }); }
-});
-// DIAGNÓSTICO temporário: estrutura crua das mensagens do bot (para desenvolver o suporte a assinatura)
-app.get('/api/local/bot-debug', async (req, res, next) => {
-  if (!local(req)) return next();
-  if (!chkOn()) return res.status(400).json({ error: 'Conta de usuário não configurada.' });
-  try { res.json(await botMessagesDebug(env)); } catch (e) { res.status(502).json({ error: String(e?.message || e).slice(0, 120) }); }
 });
 // Cancela a recorrência de uma assinatura de Stars (não devolve as já pagas; só para de renovar). Só da própria VPS.
 app.post('/api/local/assinaturas/cancelar', async (req, res, next) => {
