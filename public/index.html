@@ -25,7 +25,8 @@ a[href^="tel"]{color:inherit!important;text-decoration:none!important;pointer-ev
 .pg{flex:1 0 auto}
 
 /* topo */
-.bar{display:flex;align-items:center;gap:10px;padding:14px 0;border-bottom:1px solid var(--line);margin-bottom:18px;position:sticky;top:0;z-index:30;background:var(--bg)}
+.topbar{position:sticky;top:0;z-index:30;background:var(--bg);margin:0 -18px 18px}
+.bar{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
 .mark{width:30px;height:30px;border-radius:7px;flex-shrink:0;display:block}
 .bar b{font-size:16px;letter-spacing:-.01em}
 .bar b .fl{color:var(--orange);margin:0;font-size:inherit;text-align:left;line-height:inherit}
@@ -68,10 +69,11 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 #cat{margin-bottom:2px}
 #catHome{margin-top:6px}
 .vhh{font-size:17px;font-weight:800;letter-spacing:-.01em;margin:26px 0 2px}
-.band{position:relative;isolation:isolate;margin:0 -18px 14px;padding:15px 18px 17px;border-top:1px solid var(--line);overflow:hidden;scroll-margin-top:104px}
+.band{position:relative;isolation:isolate;margin:0 -18px 14px;padding:15px 18px 17px;border-top:1px solid var(--line);overflow:hidden;scroll-margin-top:114px}
 .band:first-child{border-top:0}
 /* navbar de seções: sticky no topo, scroll horizontal, clique rola até a seção */
-.sectabs{position:sticky;top:58px;z-index:20;margin:0 -18px 12px;background:rgba(14,14,16,.96);border-bottom:1px solid var(--line)}
+.sectabs{background:rgba(14,14,16,.96);border-bottom:1px solid var(--line)}
+.sectabs.hide{display:none}
 .sectabs-in{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:8px 18px}
 .sectabs-in::-webkit-scrollbar{display:none}
 .sectab{flex:none;appearance:none;-webkit-appearance:none;background:transparent;border:0;color:var(--mut);font:inherit;font-weight:700;font-size:13px;letter-spacing:.02em;text-transform:uppercase;padding:7px 11px;border-radius:8px;cursor:pointer;white-space:nowrap;transition:color .2s,background .2s}
@@ -303,9 +305,12 @@ input:focus{outline:0;border-color:#45454c}
 <body>
 <div class="wrap">
 <main class="pg">
-  <div class="bar">
-    <img class="mark" src="/img/brand-mark.png" alt="" width="30" height="30">
-    <b>Recarga <span class="fl">Flame</span></b>
+  <div class="topbar">
+    <div class="bar">
+      <img class="mark" src="/img/brand-mark.png" alt="" width="30" height="30">
+      <b>Recarga <span class="fl">Flame</span></b>
+    </div>
+    <nav id="secNav" class="sectabs hide" aria-label="Seções"></nav>
   </div>
 
   <div class="cupwarn hide" id="cupwarn"><span id="cupwarntxt"></span><button id="cupwarnx" aria-label="Fechar">OK</button></div>
@@ -448,7 +453,7 @@ const prodOf=k=>produtos.find(p=>p.key===k)||null;
 const carProds=()=>car.map(prodOf).filter(Boolean);
 
 async function api(u,o){const r=await fetch(u,o);let j={};try{j=await r.json();}catch{}if(!r.ok){const e=new Error(j.error||'Algo deu errado. Tente de novo.');e.status=r.status;e.field=j.field;throw e;}return j;}
-function show(n){for(const i of[1,2,3,4])$('e'+i).classList.toggle('hide',i!==n);for(const i of[1,2,3,4])$('d'+i).classList.toggle('on',i<=n);scrollTo({top:0,behavior:'smooth'});}
+function show(n){for(const i of[1,2,3,4])$('e'+i).classList.toggle('hide',i!==n);for(const i of[1,2,3,4])$('d'+i).classList.toggle('on',i<=n);syncNav(n===1?$('catHome'):n===2?$('cat'):null);scrollTo({top:0,behavior:'smooth'});}
 
 /* imagem que não carregou: avatar vira "?", foto de produto some (sem handler embutido no HTML: a CSP não permite) */
 const AV_FB='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2242%22 height=%2242%22><rect width=%2242%22 height=%2242%22 rx=%228%22 fill=%22%23242428%22/><text x=%2221%22 y=%2228%22 font-size=%2220%22 text-anchor=%22middle%22 fill=%22%236c6c74%22>?</text></svg>';
@@ -666,10 +671,9 @@ function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){
     const rar=p.cat==='Coins'&&!off?`<i class="rar" style="background:${COIN_RAR[(rank[p.key]||1)-1]}"></i>`:'';
     return `<button class="prod${cls?' '+cls:''}${st}" data-k="${esc(p.key)}">${cn}<span class="art"><img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err>${rar}</span>${lock}<span class="txt"><span class="n">${esc(p.nome)}</span>${tag}<span class="p mono">${priceHtml(p)}</span></span></button>`;
   };
-  // navbar de seções: id único por mount (home e etapa 2 coexistem no DOM)
+  // id único de seção por mount (home e etapa 2 coexistem no DOM); a navbar fica no header (#secNav)
   const sid=(c)=>mount.id+'-'+c.normalize('NFD').replace(/[^\w]/g,'').toLowerCase();
-  const nav=keys.length>1?`<nav class="sectabs" aria-label="Seções"><div class="sectabs-in">${keys.map(c=>`<button class="sectab" type="button" data-sec="${sid(c)}">${esc(c)}</button>`).join('')}</div></nav>`:'';
-  mount.innerHTML=head+nav+keys.map(c=>{
+  mount.innerHTML=head+keys.map(c=>{
     const it=g[c];let body;
     if(c==='Arsenal Pass'){
       body=`<div class="rail">${it.map(p=>card(p)).join('')}</div>`;
@@ -695,15 +699,21 @@ function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){
     return `<section id="${sid(c)}" class="band ${BAND[c]||''}"><div class="bandh"><h2>${esc(c)}</h2><small>${meta}</small></div>${stm?`<p class="bandst">${esc(stm)}</p>`:''}${body}</section>`;
   }).join('');
   mount.querySelectorAll('.prod').forEach(el=>el.onclick=()=>onPick(el));
-  // navbar: clique rola até a seção; scroll-spy destaca a aba visível
-  const tabs=mount.querySelectorAll('.sectab');
-  if(mount._io){mount._io.disconnect();mount._io=null;} // re-render: solta o observer anterior
-  if(tabs.length){
-    tabs.forEach(t=>t.onclick=()=>{const el=document.getElementById(t.dataset.sec);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});});
-    const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting)tabs.forEach(t=>t.classList.toggle('on',t.dataset.sec===e.target.id));});},{rootMargin:'-45% 0px -50% 0px'});
-    mount.querySelectorAll('.band').forEach(s=>io.observe(s));
-    mount._io=io;
-  }
+  if(mount.offsetParent)syncNav(mount); // monta a navbar do header para o catálogo visível
+}
+// navbar de seções no header (#secNav): reflete o catálogo visível; clique rola até a seção; scroll-spy destaca a aba
+let navIO=null;
+function syncNav(mount){
+  const nav=$('secNav');if(!nav)return;
+  if(navIO){navIO.disconnect();navIO=null;}
+  const secs=mount?[...mount.querySelectorAll('.band')]:[];
+  if(secs.length<2){nav.innerHTML='';nav.classList.add('hide');return;}
+  nav.innerHTML='<div class="sectabs-in">'+secs.map(s=>`<button class="sectab" type="button" data-sec="${s.id}">${esc(s.querySelector('.bandh h2').textContent)}</button>`).join('')+'</div>';
+  nav.classList.remove('hide');
+  const tabs=nav.querySelectorAll('.sectab');
+  tabs.forEach(t=>t.onclick=()=>{const el=document.getElementById(t.dataset.sec);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});});
+  navIO=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting)tabs.forEach(t=>t.classList.toggle('on',t.dataset.sec===e.target.id));});},{rootMargin:'-45% 0px -50% 0px'});
+  secs.forEach(s=>navIO.observe(s));
 }
 // catálogo da compra (etapa 2): clique escolhe o produto e vai para a confirmação
 function render(){
