@@ -121,6 +121,7 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .prod:hover .p{background:#ff6b33}
 /* selo de canto + barra de raridade no rodapé da arte */
 .prod .corner{position:absolute;top:0;right:0;z-index:2;display:inline-flex;align-items:center;height:22px;padding:0 9px;background:var(--orange);color:#fff;font-size:11px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;border-bottom-left-radius:6px}
+.prod .pvtag{position:absolute;top:0;left:0;z-index:3;display:inline-flex;align-items:center;height:20px;padding:0 8px;background:#6d4bd6;color:#fff;font-size:10px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;border-bottom-right-radius:6px}
 .prod .corner.pop{background:var(--gold);color:#1a130b}
 .prod .rar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--orange)}
 .prod .rar::before{content:"";position:absolute;left:0;right:0;bottom:3px;height:22px;background:inherit;opacity:.18;-webkit-mask-image:linear-gradient(to top,#000,transparent);mask-image:linear-gradient(to top,#000,transparent)}
@@ -687,7 +688,8 @@ function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){
     const lock=off?'<span class="lock" aria-hidden="true">🔒</span>':'';
     const tag=off?`<span class="tag">${esc(bl[p.key])}</span>`:noCar(p.key)?'<span class="tag in">No pedido</span>':'';
     const rar=p.cat==='Coins'&&!off?`<i class="rar" style="background:${COIN_RAR[(rank[p.key]||1)-1]}"></i>`:'';
-    return `<button class="prod${cls?' '+cls:''}${st}" data-k="${esc(p.key)}">${cn}<span class="art"><img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err>${rar}</span>${lock}<span class="txt"><span class="n">${esc(p.nome)}</span>${tag}<span class="p mono">${priceHtml(p)}</span></span></button>`;
+    const pv=p.preview?'<span class="pvtag">PRÉVIA · só você</span>':''; // produto em preview (admin logado)
+    return `<button class="prod${cls?' '+cls:''}${st}" data-k="${esc(p.key)}">${pv}${cn}<span class="art"><img class="thumb" src="${esc(p.img)}" alt="" loading="lazy" data-hide-err>${rar}</span>${lock}<span class="txt"><span class="n">${esc(p.nome)}</span>${tag}<span class="p mono">${priceHtml(p)}</span></span></button>`;
   };
   // id único de seção por mount (home e etapa 2 coexistem no DOM); a navbar fica no header (#secNav)
   const sid=(c)=>mount.id+'-'+c.normalize('NFD').replace(/[^\w]/g,'').toLowerCase();

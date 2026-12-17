@@ -4,7 +4,7 @@
 // Rotas: POST /api/carrinho (cria), GET /api/carrinho/:token (status de cada item), POST /api/carrinho/:token/cancel.
 import crypto from 'node:crypto';
 
-export function initCarrinho({ db, app, PRODUCTS, limit, getCoupon, priceWith, validId, getPlayer, blockReasonCarrinho, getFrostfire, frostKey, CARRINHO_MAX,
+export function initCarrinho({ db, app, PRODUCTS, limit, getCoupon, priceWith, validId, getPlayer, blockReasonCarrinho, getFrostfire, frostKey, painelLogado, CARRINHO_MAX,
   devOf, isBlocked, lc, RISK, paid24, fp, starNow, orderEv, syncPayment, entregaState, criarPix, emailRecusado, pixAbertos, cancelarPendente }) {
 const findCar = db.prepare('SELECT * FROM carrinhos WHERE token = ?');
 const itensDe = (cid) => db.prepare('SELECT * FROM orders WHERE carrinho_id=? ORDER BY id').all(cid);
@@ -26,7 +26,7 @@ app.post('/api/carrinho', limit(5), async (req, res) => {
   const prods = [];
   for (const k of keys) {
     const p = typeof k === 'string' && Object.hasOwn(PRODUCTS, k) ? PRODUCTS[k] : null;
-    if (!p?.ativo) return res.status(400).json({ error: 'Produto inválido.' });
+    if (!p || !(p.ativo === 1 || (p.ativo === 2 && painelLogado(req)))) return res.status(400).json({ error: 'Produto inválido.' }); // preview (2) só admin
     prods.push({ key: k, ...p });
   }
   let coupon = null;

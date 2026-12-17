@@ -72,7 +72,7 @@ function loadProducts() {
     PRODUCTS[r.key] = {
       nome: r.nome, cents: r.cents, stars: r.stars, code: r.code,
       tipo: r.tipo || '', niveis: r.niveis || 0,
-      img: r.img || `/img/${r.key}.webp`, ativo: !!r.ativo, sort: r.sort,
+      img: r.img || `/img/${r.key}.webp`, ativo: r.ativo | 0, sort: r.sort, // 0=inativo, 1=público, 2=preview (só admin)
     };
   }
 }
@@ -426,8 +426,9 @@ const ogCupom = (c) => {
   const f = `og-cupom/${c.code.toLowerCase()}-${String(c.desconto_pct).replace('.', '_')}.jpg`;
   return /^og-cupom\/[a-z0-9_-]+\.jpg$/.test(f) && fs.existsSync(path.join('public', 'img', f)) ? `${SITE_URL}/img/${f}` : null;
 };
-const prodsPublic = () => Object.entries(PRODUCTS).filter(([, p]) => p.ativo).sort(([, a], [, b]) => ordemVitrine(a, b))
-  .map(([key, p]) => ({ key, nome: p.nome, cents: p.cents, stars: p.stars, cat: categoria(p), img: p.img || `/img/${key}.webp`, rep: repetivel(p), nv: ehNivel(p) ? p.niveis : 0 }));
+// preview=true (admin logado) inclui os produtos em pré-visualização (ativo=2); público vê só ativo=1
+const prodsPublic = (preview = false) => Object.entries(PRODUCTS).filter(([, p]) => p.ativo === 1 || (preview && p.ativo === 2)).sort(([, a], [, b]) => ordemVitrine(a, b))
+  .map(([key, p]) => ({ key, nome: p.nome, cents: p.cents, stars: p.stars, cat: categoria(p), img: p.img || `/img/${key}.webp`, rep: repetivel(p), nv: ehNivel(p) ? p.niveis : 0, preview: p.ativo === 2 || undefined }));
 app.get(['/', '/index.html'], (req, res) => {
   const home = homeHtml(INDEX_HTML, prodsPublic());
   const c = req.query.cupom ? getCoupon(req.query.cupom) : null;
@@ -461,7 +462,7 @@ app.get('/termos-de-uso', (req, res) => res.sendFile('termos-de-uso.html', { roo
 app.get('/politica-de-privacidade', (req, res) => res.sendFile('politica-de-privacidade.html', { root: 'public' }));
 app.use('/api', limit(120));
 
-app.get('/api/products', (req, res) => res.json(prodsPublic()));
+app.get('/api/products', (req, res) => res.json(prodsPublic(painelLogado(req))));
 
 // Valida cupom e devolve o preço final de cada produto ativo (para a loja mostrar o desconto).
 app.get('/api/coupon/:code', limit(20), (req, res) => {
@@ -527,10 +528,10 @@ app.get('/api/player/:id/avatar', limit(30), async (req, res) => {
 // ---- Checkout (pedido + Pix, status, cancelar, webhook do MP, lembretes/expiração do Pix): src/checkout.js ----
 // (orderEv é declarado mais abaixo: vai como função que repassa)
 const { remindPending, expirePending, criarPix, emailRecusado, pixAbertos, cancelarPendente } = initCheckout({ env, db, app, PRODUCTS, MP_URL, mpHeaders, limit, findOrder, getCoupon, priceWith, validId,
-  getPlayer, blockReason, getFrostfire, frostKey, devOf, isBlocked, lc, RISK, paid24, fp, starNow, orderEv: (...a) => orderEv(...a), syncPayment, entregaState, safeEq,
+  getPlayer, blockReason, getFrostfire, frostKey, painelLogado, devOf, isBlocked, lc, RISK, paid24, fp, starNow, orderEv: (...a) => orderEv(...a), syncPayment, entregaState, safeEq,
   brlTxt, esc, sendMail, emailCarrinho: (cid) => emailCarrinho(cid) });
 // ---- Carrinho (vários itens, um Pix; cada item é um pedido): src/carrinho.js ----
-initCarrinho({ db, app, PRODUCTS, limit, getCoupon, priceWith, validId, getPlayer, blockReasonCarrinho, getFrostfire, frostKey, CARRINHO_MAX, devOf, isBlocked, lc, RISK,
+initCarrinho({ db, app, PRODUCTS, limit, getCoupon, priceWith, validId, getPlayer, blockReasonCarrinho, getFrostfire, frostKey, painelLogado, CARRINHO_MAX, devOf, isBlocked, lc, RISK,
   paid24, fp, starNow, orderEv: (...a) => orderEv(...a), syncPayment, entregaState, criarPix, emailRecusado, pixAbertos, cancelarPendente });
 
 // ---------- Funil (estatística própria, sem serviço externo) ----------
@@ -916,7 +917,7 @@ function parseProduct(b) {
   const niveis = Math.round(Number(b.niveis) || 0);
   const tipo = ['', 'wildfire', 'arsenal', 'gold', 'prime'].includes(b.tipo) ? b.tipo : '';
   const img = String(b.img || '').trim();
-  const ativo = b.ativo ? 1 : 0;
+  const ativo = [0, 1, 2].includes(Number(b.ativo)) ? Number(b.ativo) : (b.ativo ? 1 : 0); // 0=inativo,1=público,2=preview
   if (!/^[a-z0-9_]{2,24}$/.test(key)) return { err: 'Chave inválida (use a-z, 0-9, _, 2-24 caracteres).' };
   if (!nome || nome.length > 60) return { err: 'Nome obrigatório (até 60 caracteres).' };
   if (!code || code.length > 40) return { err: 'Código do link obrigatório (até 40 caracteres).' };
@@ -933,7 +934,7 @@ app.get('/api/admin/products', admin, (req, res) => {
   const list = db.prepare('SELECT * FROM products ORDER BY sort, rowid').all()
     .map((r) => {
       const l = profitCents(r.cents, r.stars || 0); // com o custo ATUAL da Star
-      return { ...r, cat: categoria(r), ativo: !!r.ativo, img: r.img || `/img/${r.key}.webp`, lucro: Math.round(l), margem: r.cents ? l / r.cents : 0 };
+      return { ...r, cat: categoria(r), ativo: r.ativo | 0, img: r.img || `/img/${r.key}.webp`, lucro: Math.round(l), margem: r.cents ? l / r.cents : 0 };
     }).sort(ordemVitrine); // mesma ordem da loja
   res.json(list);
 });
@@ -969,10 +970,11 @@ app.patch('/api/admin/products/:key/ativo', admin, (req, res) => {
   const key = req.params.key;
   const row = db.prepare('SELECT ativo FROM products WHERE key=?').get(key);
   if (!row) return res.status(404).json({ error: 'Produto não encontrado.' });
-  const novo = row.ativo ? 0 : 1;
-  db.prepare('UPDATE products SET ativo=? WHERE key=?').run(novo, key);
+  // alvo explícito (0/1/2) do corpo; senão alterna público↔inativo (preview vira público ao clicar)
+  const alvo = [0, 1, 2].includes(Number(req.body?.ativo)) ? Number(req.body.ativo) : (row.ativo === 1 ? 0 : 1);
+  db.prepare('UPDATE products SET ativo=? WHERE key=?').run(alvo, key);
   loadProducts();
-  res.json({ ok: true, ativo: !!novo });
+  res.json({ ok: true, ativo: alvo });
 });
 
 app.delete('/api/admin/products/:key', admin, (req, res) => {

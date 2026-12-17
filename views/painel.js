@@ -92,6 +92,7 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
 .cuptag.off{background:rgba(248,81,73,.14);color:var(--red)}
 .cartag{display:inline-block;margin-left:7px;font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:5px;background:rgba(255,90,31,.14);color:var(--orange);vertical-align:2px}
 .cuptag{display:inline-block;margin-left:7px;font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:5px;background:rgba(63,185,80,.14);color:var(--green);vertical-align:2px}
+.ptag{display:inline-block;margin-left:7px;font-size:10px;font-weight:700;letter-spacing:.04em;padding:2px 6px;border-radius:5px;background:rgba(255,90,31,.16);color:var(--orange);vertical-align:2px}
 .rephead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .rephead select{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font:inherit;font-size:13px}
 .rep{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin-bottom:9px}
@@ -330,7 +331,11 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
       <div class="fg"><label>Níveis de passe</label><input id="f_niveis" inputmode="numeric" placeholder="0" autocomplete="off"><div class="hint">0 se não for nível.</div></div>
     </div>
     <div class="fg"><label>Imagem (URL/caminho)</label><input id="f_img" placeholder="/img/c1000.webp" autocomplete="off"></div>
-    <label class="fchk"><button type="button" class="sw" id="f_ativo" data-act="sw"></button><span>Ativo (aparece na loja)</span></label>
+    <div class="fg"><label>Visibilidade</label><select id="f_ativo">
+      <option value="1">Público — aparece na loja</option>
+      <option value="2">Preview — só eu (logado), para testar antes</option>
+      <option value="0">Inativo — ninguém vê</option>
+    </select></div>
     <p class="merr" id="merr"></p>
     <div class="mbtns"><button class="cancel" data-act="closeForm">Cancelar</button><button class="save" id="msave" data-act="saveForm">Salvar</button></div>
   </div>

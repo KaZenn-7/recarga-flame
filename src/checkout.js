@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { resumoItens } from './email.js';
 
-export function initCheckout({ env, db, app, PRODUCTS, MP_URL, mpHeaders, limit, findOrder, getCoupon, priceWith, validId, getPlayer, blockReason, getFrostfire, frostKey,
+export function initCheckout({ env, db, app, PRODUCTS, MP_URL, mpHeaders, limit, findOrder, getCoupon, priceWith, validId, getPlayer, blockReason, getFrostfire, frostKey, painelLogado,
   devOf, isBlocked, lc, RISK, paid24, fp, starNow, orderEv, syncPayment, entregaState, safeEq, brlTxt, esc, sendMail, emailCarrinho }) {
 // Expiração automática: pendente com Pix vencido (+5 min de folga) é conferido no MP
 // uma última vez (pega pagamento atrasado) e, se seguir pendente, vira cancelled.
@@ -126,7 +126,7 @@ function validSignature(req, id) {
 app.post('/api/orders', limit(5), async (req, res) => {
   const { product, gameId, email, coupon: couponIn } = req.body ?? {};
   const p = Object.hasOwn(PRODUCTS, product) ? PRODUCTS[product] : null;
-  if (!p?.ativo) return res.status(400).json({ error: 'Produto inválido.' });
+  if (!p || !(p.ativo === 1 || (p.ativo === 2 && painelLogado(req)))) return res.status(400).json({ error: 'Produto inválido.' }); // preview (2) só admin
   let coupon = null;
   if (couponIn) {
     coupon = getCoupon(couponIn);

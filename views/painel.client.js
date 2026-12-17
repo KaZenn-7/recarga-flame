@@ -493,13 +493,13 @@ function renderProds(){
     <div class="prow ${p.ativo?'':'pinact'}">
       <img src="${esc(p.img)}" alt="" loading="lazy" data-hide-err>
       <div class="pi">
-        <div class="nm">${esc(p.nome)}</div>
+        <div class="nm">${esc(p.nome)}${p.ativo===2?' <span class="ptag">PREVIEW</span>':''}</div>
         <div class="sub">${esc(catName(p))} · chave <b>${esc(p.key)}</b> · cód <b>${esc(p.code)}</b> · ${p.stars}★</div>
       </div>
       <div class="rt">
         <div class="pr">${brlFromCents(p.cents)}</div>
         <div class="mg ${p.margem<0?'neg':p.margem<0.15?'low':''}" title="lucro por venda e margem, com o custo atual da Star">lucro ${brlFromCents(p.lucro)} · ${Math.round(p.margem*100)}%${p.margem<0?' · PREJUÍZO':''}</div>
-        <button class="sw ${p.ativo?'on':''}" title="Ativo na loja" data-act="toggle" data-key="${esc(p.key)}"></button>
+        <button class="sw ${p.ativo===1?'on':''}" title="${p.ativo===2?'Em preview — clique para publicar':'Público na loja'}" data-act="toggle" data-key="${esc(p.key)}"></button>
         <div class="ops"><button data-act="openForm" data-key="${esc(p.key)}">Editar</button><button class="del" data-act="delProd" data-key="${esc(p.key)}" data-nome="${esc(p.nome)}">Excluir</button></div>
       </div>
     </div>`).join('')||'<div class="empty">Nenhum produto. Crie o primeiro.</div>';
@@ -525,7 +525,7 @@ function openForm(key){
   $$('f_stars').value=p?p.stars:''; $$('f_code').value=p?p.code:'';
   $$('f_tipo').value=p?(p.tipo||''):''; $$('f_niveis').value=p?(p.niveis||0):0;
   $$('f_img').value=p?(p.img||''):'';
-  $$('f_ativo').classList.toggle('on',p?!!p.ativo:true);
+  $$('f_ativo').value=p?String(p.ativo):'1';
   $$('merr').textContent='';
   mgPrev();
   $$('modal').classList.add('on');
@@ -549,7 +549,7 @@ async function saveForm(){
     key:$$('f_key').value.trim(), nome:$$('f_nome').value.trim(),
     cents:centsNum, stars:$$('f_stars').value||0, code:$$('f_code').value.trim(),
     tipo:$$('f_tipo').value, niveis:$$('f_niveis').value||0,
-    img:$$('f_img').value.trim(), ativo:$$('f_ativo').classList.contains('on'),
+    img:$$('f_img').value.trim(), ativo:Number($$('f_ativo').value),
   };
   try{
     if(editKey)await api('/api/admin/products/'+editKey,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
