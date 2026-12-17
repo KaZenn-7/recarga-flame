@@ -302,6 +302,19 @@ async function lerAssinaturas(c) {
 export function listarAssinaturas(env = process.env) {
   return serial(async () => lerAssinaturas(await getClient(env)));
 }
+// DIAGNÓSTICO temporário: estrutura crua das últimas mensagens do bot (mídia, flags de assinatura, botões)
+export function botMessagesDebug(env = process.env) {
+  return serial(async () => {
+    const c = await getClient(env);
+    const msgs = await c.getMessages(CF_BOT, { limit: 14 });
+    return msgs.map((m) => ({
+      id: m.id, out: !!m.out, texto: String(m.message || '').slice(0, 160),
+      media: m.media?.className || null,
+      mediaFlags: m.media ? Object.keys(m.media).filter((k) => !k.startsWith('_') && m.media[k] != null && typeof m.media[k] !== 'object').reduce((a, k) => (a[k] = m.media[k], a), {}) : null,
+      botoes: (m.replyMarkup?.rows || []).flatMap((r) => (r.buttons || []).map((b) => ({ t: b.className, texto: b.text, url: b.url || null }))),
+    }));
+  });
+}
 export function cancelarAssinatura(subscriptionId, env = process.env) {
   return serial(async () => {
     const { Api } = await import('telegram');
