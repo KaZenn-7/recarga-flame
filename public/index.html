@@ -567,7 +567,7 @@ async function autoBusca(id){
     $('gameSpin').classList.add('hide');show(2);
   }catch(e){$('gameSpin').classList.add('hide');if($('gameId').value.trim()===id)$('err1').textContent=e.message;}
 }
-$('gameId').oninput=()=>{clearTimeout(buscaT);$('err1').textContent='';const id=$('gameId').value.trim();if(RE_ID_AUTO.test(id))buscaT=setTimeout(()=>autoBusca(id),500);};
+$('gameId').oninput=()=>{clearTimeout(buscaT);$('err1').textContent='';const id=$('gameId').value.trim();if(RE_ID_AUTO.test(id))buscaT=setTimeout(()=>autoBusca(id),900);};
 $('gameId').onkeydown=e=>{if(e.key==='Enter'){clearTimeout(buscaT);autoBusca();}};
 
 /* card (bottom sheet) ao escolher um item sem conta: busca automática + 2ª confirmação (foto/nick/ID) */
@@ -597,7 +597,7 @@ async function sheetBusca(id){
 }
 $('idSheetWrap').querySelectorAll('[data-close]').forEach(el=>el.onclick=()=>showSheet(false));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('idSheetWrap').classList.contains('hide'))showSheet(false);});
-$('idSheetId').oninput=()=>{clearTimeout(sheetT);sheetReset();const id=$('idSheetId').value.trim();if(RE_ID_AUTO.test(id))sheetT=setTimeout(()=>sheetBusca(id),500);};
+$('idSheetId').oninput=()=>{clearTimeout(sheetT);sheetReset();const id=$('idSheetId').value.trim();if(RE_ID_AUTO.test(id))sheetT=setTimeout(()=>sheetBusca(id),900);};
 $('idSheetId').onkeydown=e=>{if(e.key==='Enter'){clearTimeout(sheetT);sheetBusca();}};
 $('idSheetConfirm').onclick=()=>{car=[idSheetProd];track('select');saveState();$('err3').textContent='';fillConfirm();showSheet(false);show(3);};
 
