@@ -319,7 +319,7 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
       <div class="fg"><label>Stars (interno)</label><input id="f_stars" inputmode="numeric" placeholder="26" autocomplete="off"></div>
     </div>
     <div class="mgprev" id="f_mg"></div>
-    <div class="fg"><label>Código do link Telegram</label><input id="f_code" placeholder="ex.: c_1000" autocomplete="off"><div class="hint">Vira s_&lt;código&gt;_&lt;ID&gt; no link do bot.</div></div>
+    <div class="fg"><label>Código do link Telegram</label><input id="f_code" placeholder="ex.: c_1000" autocomplete="off"><div class="hint">Vira s_&lt;código&gt;_&lt;ID&gt; no link do bot (Stars). Para Snowfall, é o offer_id da CF (ex.: sf27_gold).</div></div>
     <div class="frow">
       <div class="fg"><label>Tipo (regra de bloqueio)</label><select id="f_tipo">
         <option value="">Nenhum (Coins)</option>
@@ -327,6 +327,7 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
         <option value="arsenal">Arsenal Pass</option>
         <option value="gold">Gold Pass</option>
         <option value="prime">Prime</option>
+        <option value="snowfall">Snowfall (card/Porta C)</option>
       </select></div>
       <div class="fg"><label>Níveis de passe</label><input id="f_niveis" inputmode="numeric" placeholder="0" autocomplete="off"><div class="hint">0 se não for nível.</div></div>
     </div>
