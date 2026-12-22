@@ -23,6 +23,7 @@ import { initFiscal } from './src/fiscal.js';
 import { initExtratoMp } from './src/extrato-mp.js';
 import { initCheckout } from './src/checkout.js';
 import { initCarrinho } from './src/carrinho.js';
+import * as snowfall from './src/snowfall.js';
 
 const env = process.env;
 for (const k of ['MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET', 'ADMIN_USER', 'ADMIN_PASS', 'PUBLIC_URL']) {
@@ -171,7 +172,7 @@ const _setPlayerTtl = (ms) => { PLAYER_TTL = ms; playerCache.clear(); };
 // em Battle Pass, o Gold Pass vem antes dos níveis (pedido do operador)
 const CATEGORIAS = ['Coins', 'Coleções', 'Prime', 'Battle Pass', 'Arsenal Pass'];
 function categoria(p) {
-  if (p.tipo === 'wildfire') return 'Coleções';
+  if (p.tipo === 'wildfire' || p.tipo === 'snowfall') return 'Coleções';
   if (p.tipo === 'arsenal') return 'Arsenal Pass';
   if (p.tipo === 'prime') return 'Prime';
   if (p.tipo === 'gold' || p.niveis) return 'Battle Pass'; // Gold Pass e níveis de passe
@@ -285,7 +286,7 @@ const maxPriceCents = () => Math.max(0, ...Object.values(PRODUCTS).filter((p) =>
 // ---- Mercado Pago: antifraude, reembolso e sincronização do pagamento: src/mercadopago.js ----
 // (notifyPaid/tgAviso/refundKb/orderEv/avisoFaixa/brlTxt são declarados mais abaixo: vão como funções que repassam)
 const { RISK, lc, fp, isBlocked, orderBlocked, blockClient, unblockClient, paid24, riskOf, podeReembolsar, reembolsar, _setRefundCaller, bloqAuto, syncPayment } = initMercadoPago({ env, MP_URL, db, findOrder, mpHeaders, chkOf: (o) => chkOf(o),
-  brlTxt: (c) => brlTxt(c), notifyPaid: (o) => notifyPaid(o), tgAviso: (...a) => tgAviso(...a), refundKb: (o) => refundKb(o),
+  brlTxt: (c) => brlTxt(c), notifyPaid: (o) => notifyPaidRouter(o), tgAviso: (...a) => tgAviso(...a), refundKb: (o) => refundKb(o),
   orderEv: (...a) => orderEv(...a), avisoFaixa: (o) => avisoFaixa(o), maxPriceCents: () => maxPriceCents(), emailCarrinho: (cid) => emailCarrinho(cid) });
 const brlTxt = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 // ---------- Entrega assistida pelo Telegram ----------
@@ -318,6 +319,21 @@ const { pausado, vigiaPagamentos, resolverIncerto, conferirAtraso, provaCobranca
 const { refundKb, tgDesbloqueado, paidKeyboard, handleTgUpdate, tgPoll, paidText, tgEntregue, tgAviso, notifyPaid, tgIncerto, tgFalha } = initAvisos({ db, riskOf, podeReembolsar, reembolsar, bloqAuto, brlTxt, donateLink, starsOf, starsShortMsg, markDelivered, canAutopay, canApprove, carrinhoAprovavel, aprovarCarrinho, autopay, chkOf, chkLine, conferir, saldoLine });
 // por que este pedido não foi entregue sozinho (guarda o 1º motivo; vira categoria no Analytics)
 const setMotivo = (id, m) => db.prepare('UPDATE orders SET manual_motivo=? WHERE id=? AND manual_motivo IS NULL').run(String(m).slice(0, 160), id);
+// ---- Snowfall (card-only) via Porta C: desvia do trilho de Stars (dormente até SNOWFALL_PORTA_C=1) ----
+const isSnowfall = (o) => PRODUCTS[o.product]?.tipo === 'snowfall';
+async function notifyPaidSnowfall(o) {
+  const prod_code = o.prod_code || PRODUCTS[o.product]?.code;
+  if (env.SNOWFALL_PORTA_C === '1') {
+    try { await snowfall.iniciarEntrega({ ...o, prod_code }); return; }
+    catch (e) { tgSend(`⚠️ Snowfall #${o.id}: falha ao criar cobrança Porta C (${String(e?.message).slice(0, 120)}). Tratar manual.`, 'pedidos'); }
+  }
+  tgSend(`🧊 SNOWFALL pago #${o.id} · ${o.nickname} · ID ${o.game_id} · ${o.prod_nome || o.product}\n`
+    + `Porta C ${env.SNOWFALL_PORTA_C === '1' ? '(ver erro acima)' : 'desligada'} — pagar o QR e marcar entregue no painel.`, 'pedidos');
+}
+// Snowfall nunca entra na conferência/entrega de Stars; o resto segue igual.
+function notifyPaidRouter(o) { return isSnowfall(o) ? notifyPaidSnowfall(o) : notifyPaid(o); }
+// poller: confirma entrega de Snowfall pela API da CF (owned) e marca entregue — só liga com a flag
+if (env.SNOWFALL_PORTA_C === '1') setInterval(() => snowfall.pollEntregas(markDelivered).catch(() => {}), 90_000).unref?.();
 function motivoCat(m) {
   const s = String(m || '');
   if (!s) return 'sem registro';
