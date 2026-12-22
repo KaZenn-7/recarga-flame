@@ -675,6 +675,7 @@ function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){
   const rank={};(g['Coins']||[]).slice().sort((a,b)=>a.cents-b.cents).forEach((p,i)=>rank[p.key]=Math.min(8,i+1)); // raridade por preço
   // estado da conta por seção (tier atual), mostrado após o ID
   const stLine=(c)=>{
+    if(c==='Snowfall')return 'Primeira compra de cada pacote dobra o bônus.';
     if(!status)return'';
     if(c==='Arsenal Pass'&&status.arsenal){const{t,max}=status.arsenal;return t>=max?`Esta conta já tem todos os ${max} tickets`:`Seu Arsenal Pass: ${t}/${max} · próximo: Ticket ${t+1}`;}
     if(c==='Battle Pass'){const ps=[];if(status.gold)ps.push('Gold Pass já ativo');if(status.bp)ps.push(status.bp.livres!=null?`passe nível ${status.bp.lv} · cabem +${status.bp.livres}`:`passe nível ${status.bp.lv}`);return ps.join(' · ');}
