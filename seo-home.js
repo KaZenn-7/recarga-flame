@@ -3,7 +3,7 @@
 // Os marcadores <!--VITRINE--> e <!--LDJSON--> ficam em public/index.html.
 
 const SITE = 'https://recargaflame.com.br';
-const ORD = ['Coins', 'Coleções', 'Passes', 'Níveis de Passe'];
+const ORD = ['Coins', 'Coleções', 'Snowfall', 'Passes', 'Níveis de Passe'];
 const escH = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const brl = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 const absImg = (img) => (/^https?:\/\//.test(img) ? img : SITE + img); // img já pode ser URL absoluta (ex.: counterflame.com)

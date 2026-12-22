@@ -170,9 +170,10 @@ const _setPlayerTtl = (ms) => { PLAYER_TTL = ms; playerCache.clear(); };
 
 // Vitrine: categorias nesta ordem e, dentro de cada uma, do mais barato ao mais caro (produto novo entra no lugar certo sozinho);
 // em Battle Pass, o Gold Pass vem antes dos níveis (pedido do operador)
-const CATEGORIAS = ['Coins', 'Coleções', 'Prime', 'Battle Pass', 'Arsenal Pass'];
+const CATEGORIAS = ['Coins', 'Coleções', 'Snowfall', 'Prime', 'Battle Pass', 'Arsenal Pass'];
 function categoria(p) {
-  if (p.tipo === 'wildfire' || p.tipo === 'snowfall') return 'Coleções';
+  if (p.tipo === 'wildfire') return 'Coleções';
+  if (p.tipo === 'snowfall') return 'Snowfall';
   if (p.tipo === 'arsenal') return 'Arsenal Pass';
   if (p.tipo === 'prime') return 'Prime';
   if (p.tipo === 'gold' || p.niveis) return 'Battle Pass'; // Gold Pass e níveis de passe
