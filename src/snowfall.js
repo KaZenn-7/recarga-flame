@@ -105,8 +105,10 @@ export async function iniciarEntrega(order) {
   fila.push(rec); salvar(fila);
   await avisar(
     `🧊 SNOWFALL p/ pagar (Porta C)\nPedido #${order.id} · conta ${order.game_id}\n${rec.nome} · ${cob.amount} ₽\n`
-    + `QR SBP: ${nspk || '(extrair manual: ' + cob.paymentUrl + '/sbp )'}\n`
-    + `Pague no app AuraWallet. A entrega confirma sozinha e eu te aviso.`);
+    + `Copie o QR SBP abaixo, pague no app AuraWallet. A entrega confirma sozinha e eu te aviso.`);
+  const alvo = nspk || (cob.paymentUrl.replace(/\/+$/, '') + '/sbp');
+  // bloco de código = botão "copiar" no Telegram
+  await avisar('```\n' + alvo.replace(/\\/g, '\\\\').replace(/`/g, '\\`') + '\n```', { parse_mode: 'MarkdownV2' });
   return rec;
 }
 

@@ -55,13 +55,13 @@ function card(o){
   if(o.delivered)tl.push('Entregue '+o.delivered);
   let acts='';
   if(o.status==='paid'){
-    acts=`<div class="acts">${o.tg?`<a class="a-tg" href="${esc(o.tg)}" target="_blank" rel="noopener" data-act="backFrom" data-id="${o.id}">Abrir no Telegram · ${o.stars}★</a>`:''}
+    acts=`<div class="acts">${o.pc?'':(o.tg?`<a class="a-tg" href="${esc(o.tg)}" target="_blank" rel="noopener" data-act="backFrom" data-id="${o.id}">Abrir no Telegram · ${o.stars}★</a>`:'')}
       <button class="a-ok" data-act="deliver" data-id="${o.id}">Marcar entregue</button></div>`;
   }
-  if(o.status==='paid'&&o.canPay&&o.canPay.ok)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="payNow" data-id="'+o.id+'">⭐ Pagar '+o.stars+'★</button>');
-  else if(o.status==='paid'&&o.canApprove&&o.car&&o.car.aprov>1)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="approveCar" data-id="'+o.id+'">✅ Aprovar carrinho ('+o.car.aprov+' itens)</button>');
-  else if(o.status==='paid'&&o.canApprove)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="approveNow" data-id="'+o.id+'">✅ Aprovar e pagar</button>');
-  const apb=o.status!=='paid'?(o.ap==='incerto'?'<div class="chk">Pagamento automático ficou incerto — resolvido manualmente.</div>':''):
+  if(o.status==='paid'&&!o.pc&&o.canPay&&o.canPay.ok)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="payNow" data-id="'+o.id+'">⭐ Pagar '+o.stars+'★</button>');
+  else if(o.status==='paid'&&!o.pc&&o.canApprove&&o.car&&o.car.aprov>1)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="approveCar" data-id="'+o.id+'">✅ Aprovar carrinho ('+o.car.aprov+' itens)</button>');
+  else if(o.status==='paid'&&!o.pc&&o.canApprove)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="approveNow" data-id="'+o.id+'">✅ Aprovar e pagar</button>');
+  const apb=o.pc?'':o.status!=='paid'?(o.ap==='incerto'?'<div class="chk">Pagamento automático ficou incerto — resolvido manualmente.</div>':''):
     o.ap==='incerto'?'<div class="chk diverge">🚨 Pagamento incerto: '+esc((o.apInfo&&o.apInfo.erro)||'')+'. <button class="rechk" data-act="verifyPay" data-id="'+o.id+'">🔍 verificar cobrança</button></div>':
     o.ap==='paying'?'<div class="chk wait">⏳ Pagando no bot…</div>':
     o.ap==='erro'?'<div class="chk erro">Pagamento não feito: '+esc((o.apInfo&&o.apInfo.erro)||'')+' — pague de novo ou entregue na mão e toque em Marcar entregue.</div>':
@@ -74,7 +74,7 @@ function card(o){
   if(o.refundable&&o.status==='paid')acts+='<div class="refrow"><button class="lnk" data-act="refundNow" data-id="'+o.id+'">cancelar e reembolsar</button></div>';
   else if(o.refundable)acts=(acts||'<div class="acts"></div>').replace('</div>','<button class="a-ref" data-act="refundNow" data-id="'+o.id+'">💸 Reembolsar '+brl(o.cents)+'</button></div>');
   const ck=o.chk;
-  const chk=o.status!=='paid'||!o.chkOn?'':'<div class="chk '+(ck?ck.status:'wait')+'">'+(
+  const chk=o.pc||o.status!=='paid'||!o.chkOn?'':'<div class="chk '+(ck?ck.status:'wait')+'">'+(
     !ck?'🔎 Conferindo no bot do CF…':
     ck.status==='ok'?'🔎 Conferido no bot: <b>'+ck.stars+'★</b> · '+esc(ck.account)+' · '+esc(ck.produto||'')+' ✅':
     ck.status==='diverge'?'❌ Conferência não bateu: '+esc(ck.motivo):
@@ -82,6 +82,7 @@ function card(o){
     ' <button class="rechk" data-act="recheck" data-id="'+o.id+'">conferir de novo</button></div>';
   const risk=(o.risk&&o.risk.length)?'<div class="risk"><b>⚠ Revisar antes de entregar</b>'+o.risk.map(function(r){return '<span>· '+esc(r)+'</span>';}).join('')+'</div>':'';
   const blk=o.blocked?'':'<div class="refrow"><button class="lnk" data-act="block" data-id="'+o.id+'">🚫 bloquear cliente</button></div>';
+  const pc=(o.pc&&o.status==='paid'&&o.apInfo&&o.apInfo.porta_c)?(function(){var q=o.apInfo.porta_c;var link=q.nspk||((q.paymentUrl||'')+'/sbp');return '<div class="chk wait">🧊 Snowfall · Porta C'+(q.rub?' · '+q.rub+' ₽':'')+'<br>Copie o QR e pague no AuraWallet:<br><a class="mono" href="'+esc(link)+'" target="_blank" rel="noopener" style="word-break:break-all">'+esc(link)+'</a></div>';})():(o.pc&&o.status==='paid'?'<div class="chk wait">🧊 Snowfall · Porta C — aguardando o QR (gerando/retry). Veja o tópico pedidos no Telegram.</div>':'');
   return `<div class="card${NEWS.has(o.id)?' new':''}">
     <div class="chead"><span class="bdg ${o.status}">${BADGE[o.status]}</span>${NEWS.has(o.id)?'<span class="newtag">NOVO</span>':''}${waitTag(o)}${NOST.has(o.id)?'<span class="nost">SEM STARS</span>':''}<span class="oid">#${o.id}</span></div>
     <div class="body">
@@ -94,7 +95,7 @@ function card(o){
       <div class="price"><div class="v mono">${brl(o.cents)}</div><div class="s">${o.stars}★ Stars</div></div>
     </div>
     ${tl.length?`<div class="times">${tl.map(t=>'<span>'+esc(t)+'</span>').join('')}</div>`:''}
-    ${chk}${apb}${rf}${risk}${acts}${blk}
+    ${chk}${apb}${pc}${rf}${risk}${acts}${blk}
   </div>`;
 }
 function render(){

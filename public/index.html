@@ -96,12 +96,14 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .band.b-arsenal::before{background:radial-gradient(120% 95% at 18% 0%,#2a7a6c 0%,#17443f 52%,#0b221f 100%)}
 .band.b-col::before{background:radial-gradient(120% 95% at 82% 0%,#4f86b9 0%,#234469 48%,#0e1d30 100%)}
 .band.b-prime::before{background:linear-gradient(160deg,#6a5428 0%,#3a2e16 48%,#1a1309 100%)}
+.band.b-snow::before{background:radial-gradient(120% 95% at 50% 0%,#8ec5f0 0%,#3f78b8 45%,#13243c 100%)}
 /* placa de cor atrás da arte, por seção (como o CounterFlame) — faz a imagem destacar */
 .b-coins .prod .art{background:linear-gradient(180deg,#888c92 0%,#5c6168 100%)}
 .b-pass .prod .art{background:linear-gradient(180deg,#a98c43 0%,#73531b 100%)}
 .b-arsenal .prod .art{background:linear-gradient(180deg,#46847a 0%,#245a50 100%)}
 .b-col .prod .art{background:linear-gradient(180deg,#577290 0%,#293e57 100%)}
 .b-prime .prod .art{background:linear-gradient(180deg,#6e5f3f 0%,#352c1a 100%)}
+.b-snow .prod .art{background:linear-gradient(180deg,#8bb6e0 0%,#345b85 100%)}
 .bandh{display:flex;align-items:flex-end;justify-content:space-between;gap:4px 12px;margin-bottom:12px}
 .bandh h2{font-size:19px;font-weight:800;letter-spacing:.015em;margin:0;text-transform:uppercase;text-shadow:0 1px 0 rgba(0,0,0,.4)}
 .bandh small{margin-left:auto;font-size:12px;font-weight:600;color:var(--mut);text-align:right;white-space:nowrap}
@@ -136,6 +138,7 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .prod.feat .txt{padding:12px 14px 14px;gap:8px}
 .prod.feat .n{font-size:26px;line-height:.98;color:var(--gold);text-transform:uppercase;letter-spacing:.01em}
 .b-col .prod.feat .n{color:#cfe7ff}
+.b-snow .prod.feat .n{color:#dcefff}
 .prod.feat .p{min-height:46px;font-size:17px}
 /* carrossel horizontal (Arsenal Pass) */
 .rail{display:grid;grid-auto-flow:column;grid-auto-columns:47%;gap:9px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -18px;padding:2px 18px}
@@ -660,9 +663,9 @@ async function loadProds(){
 }
 /* vitrine por seções: cada categoria vira uma "band" com estilo próprio e alguns itens em destaque */
 const CAT_ORD=['Coins','Coleções','Snowfall','Prime','Battle Pass','Arsenal Pass'];
-const BAND={'Coins':'b-coins','Battle Pass':'b-pass','Arsenal Pass':'b-arsenal','Coleções':'b-col','Prime':'b-prime'};
+const BAND={'Coins':'b-coins','Battle Pass':'b-pass','Arsenal Pass':'b-arsenal','Coleções':'b-col','Prime':'b-prime','Snowfall':'b-snow'};
 const POPULAR='c10000';            // pacote de Coins marcado como "Mais popular"
-const HERO={'Battle Pass':'gold','Coleções':'frostfire_full'}; // produto que vira o card de destaque (full-width) da seção
+const HERO={'Battle Pass':'gold','Coleções':'frostfire_full','Snowfall':'snow_gold'}; // produto que vira o card de destaque (full-width) da seção
 const COIN_RAR=['#6f8aa6','#6f8aa6','#4f7fd9','#4f7fd9','#7d5bd6','#7d5bd6','#c2458f','#e0a23a']; // raridade por tamanho do pacote (como no CounterFlame)
 // monta o catálogo em `mount`; bl=bloqueios, noCar(k)=já no pedido, onPick(el)=clique, head=HTML antes das seções
 function buildCatalog(mount,{bl={},noCar=()=>false,onPick,head='',status=null}){

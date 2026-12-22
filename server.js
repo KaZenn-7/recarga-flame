@@ -325,8 +325,11 @@ const isSnowfall = (o) => PRODUCTS[o.product]?.tipo === 'snowfall';
 async function notifyPaidSnowfall(o) {
   const prod_code = o.prod_code || PRODUCTS[o.product]?.code;
   if (env.SNOWFALL_PORTA_C === '1') {
-    try { await snowfall.iniciarEntrega({ ...o, prod_code }); return; }
-    catch (e) { tgSend(`⚠️ Snowfall #${o.id}: falha ao criar cobrança Porta C (${String(e?.message).slice(0, 120)}). Tratar manual.`, 'pedidos'); }
+    try {
+      const rec = await snowfall.iniciarEntrega({ ...o, prod_code });
+      db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ porta_c: { nspk: rec.nspk, paymentUrl: rec.paymentUrl, rub: rec.rub } }), o.id);
+      return;
+    } catch (e) { tgSend(`⚠️ Snowfall #${o.id}: falha ao criar cobrança Porta C (${String(e?.message).slice(0, 120)}). Tratar manual.`, 'pedidos'); }
   }
   tgSend(`🧊 SNOWFALL pago #${o.id} · ${o.nickname} · ID ${o.game_id} · ${o.prod_nome || o.product}\n`
     + `Porta C ${env.SNOWFALL_PORTA_C === '1' ? '(ver erro acima)' : 'desligada'} — pagar o QR e marcar entregue no painel.`, 'pedidos');
@@ -658,7 +661,7 @@ function painelOrders() {
       paidTs: o.paid_at ? Date.parse(o.paid_at.replace(' ', 'T') + 'Z') : null,
       risk: o.status === 'paid' ? riskOf(o) : [],
       chk: o.status === 'paid' ? chkOf(o) : null, chkOn: chkOn(),
-      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null,
+      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall',
       canPay: o.status === 'paid' ? canAutopay(o) : null,
       canApprove: o.status === 'paid' ? canApprove(o) : false, approved: !!o.approved_at,
       blocked: orderBlocked(o),
