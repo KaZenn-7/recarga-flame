@@ -940,7 +940,7 @@ function parseProduct(b) {
   const cents = Math.round(Number(b.cents));
   const stars = Math.round(Number(b.stars) || 0);
   const niveis = Math.round(Number(b.niveis) || 0);
-  const tipo = ['', 'wildfire', 'arsenal', 'gold', 'prime'].includes(b.tipo) ? b.tipo : '';
+  const tipo = ['', 'wildfire', 'arsenal', 'gold', 'prime', 'snowfall'].includes(b.tipo) ? b.tipo : '';
   const img = String(b.img || '').trim();
   const ativo = [0, 1, 2].includes(Number(b.ativo)) ? Number(b.ativo) : (b.ativo ? 1 : 0); // 0=inativo,1=público,2=preview
   if (!/^[a-z0-9_]{2,24}$/.test(key)) return { err: 'Chave inválida (use a-z, 0-9, _, 2-24 caracteres).' };
