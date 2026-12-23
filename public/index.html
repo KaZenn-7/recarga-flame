@@ -63,6 +63,8 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .ffb-t{font-size:20px;line-height:1.05;color:#eaf4ff;font-weight:800}
 .ffb-sub{font-size:12.5px;color:rgba(234,244,255,.82)}
 .ffb-cta{margin-top:7px;align-self:flex-start;background:var(--orange);color:#fff;font-weight:800;font-size:13px;padding:7px 12px;border-radius:5px}
+.ffbanner.lk{flex-direction:column;align-items:flex-start;gap:5px;padding:13px 16px 15px}
+.ffb-lk{width:min(100%,320px);height:auto;align-self:center;margin:4px 0;filter:drop-shadow(0 5px 12px rgba(0,0,0,.45))}
 .chip .edit{margin-left:auto;flex-shrink:0;background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:7px;padding:7px 11px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 
 /* catálogo — seções temáticas com destaques (estrutura inspirada no shop do CounterFlame, na marca laranja) */
@@ -783,7 +785,7 @@ function renderFfBanner(){
   const sg=prodOf('snow_gold')||snows[0];
   if(!sg||!snows.length){b.innerHTML='';return;}
   const min=Math.min(...snows.map(p=>p.cents));
-  b.innerHTML=`<button class="ffbanner" type="button" aria-label="Ver Snowfall"><span class="ffb-art"><img src="${esc(sg.img)}" alt="" loading="lazy" data-hide-err></span><span class="ffb-txt"><span class="ffb-k">❄️ Novidade</span><b class="ffb-t">Snowfall</b><span class="ffb-sub">Nova coleção de inverno · a partir de ${brl(min)}</span><span class="ffb-cta">Ver coleção →</span></span></button>`;
+  b.innerHTML=`<button class="ffbanner lk" type="button" aria-label="Ver Snowfall · novidade"><span class="ffb-k">❄️ Novidade</span><img class="ffb-lk" src="https://counterflame.com/img/shop/snowfall_lockup.webp" alt="Snowfall" loading="lazy" data-hide-err><span class="ffb-sub">Nova coleção de inverno · a partir de ${brl(min)}</span><span class="ffb-cta">Ver coleção →</span></button>`;
   b.querySelector('.ffbanner').onclick=bannerSnow;
 }
 
