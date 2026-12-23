@@ -52,7 +52,15 @@ async function criarCobranca(gameId, cardCode) {
     return j.success ? { ok: true, amount: j.data.amount, paymentUrl: j.data.paymentUrl } : { ok: false, msg: j.message || r.status };
   } catch (e) { return { ok: false, msg: e.message }; }
 }
-async function extrairNspk(paymentUrl) { const r = await run(['aura-mini/extract-nspk.mjs', paymentUrl], 45000); const m = r.stdout.match(/https:\/\/qr\.nspk\.ru\/[A-Z0-9]+/); return m ? m[0] : null; }
+async function extrairNspk(paymentUrl, tentativas = 3) {
+  for (let i = 0; i < tentativas; i++) {
+    const r = await run(['aura-mini/extract-nspk.mjs', paymentUrl], 45000);
+    const m = r.stdout.match(/https:\/\/qr\.nspk\.ru\/[A-Z0-9]+/);
+    if (m) return m[0];
+    if (i < tentativas - 1) await sleep(1500); // extração headless é flaky: tenta de novo
+  }
+  return null;
+}
 
 // Disjuntor: pausa o cartão se houver muitas recusas num intervalo curto (anti-fraude do rail)
 const FALHAS = []; const BRK_N = 3, BRK_WIN = 10 * 60_000;

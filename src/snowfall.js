@@ -98,17 +98,24 @@ export async function iniciarEntrega(order) {
   const { owned } = await snowfallOwned(order.game_id, offerId).catch(() => ({ owned: false }));
   if (owned) throw new Error(`conta ${order.game_id} já possui ${offerId} (não cobrar)`);
   const cob = await criarCobranca({ game_id: order.game_id, gameId: order.game_id, offerId });
-  let nspk = null; try { nspk = await extrairNspk(cob.paymentUrl); } catch (e) { nspk = null; }
+  let nspk = null;
+  for (let i = 0; i < 3 && !nspk; i++) { try { nspk = await extrairNspk(cob.paymentUrl); } catch { nspk = null; } } // extração headless é flaky: tenta 3×
   const fila = carregar();
   const rec = { order_id: order.id, game_id: order.game_id, offerId, nome: order.prod_nome || offerId,
     paymentUrl: cob.paymentUrl, nspk, rub: cob.amount, criado: Date.now(), status: 'aguardando_pagamento' };
   fila.push(rec); salvar(fila);
-  await avisar(
-    `🧊 SNOWFALL p/ pagar (Porta C)\nPedido #${order.id} · conta ${order.game_id}\n${rec.nome} · ${cob.amount} ₽\n`
-    + `Copie o QR SBP abaixo, pague no app AuraWallet. A entrega confirma sozinha e eu te aviso.`);
-  const alvo = nspk || (cob.paymentUrl.replace(/\/+$/, '') + '/sbp');
-  // bloco de código = botão "copiar" no Telegram
-  await avisar('```\n' + alvo.replace(/\\/g, '\\\\').replace(/`/g, '\\`') + '\n```', { parse_mode: 'MarkdownV2' });
+  if (nspk) {
+    await avisar(
+      `🧊 SNOWFALL p/ pagar (Porta C)\nPedido #${order.id} · conta ${order.game_id}\n${rec.nome} · ${cob.amount} ₽\n`
+      + `Copie o QR SBP abaixo, pague no app AuraWallet. A entrega confirma sozinha e eu te aviso.`);
+    // bloco de código = botão "copiar" no Telegram
+    await avisar('```\n' + nspk.replace(/\\/g, '\\\\').replace(/`/g, '\\`') + '\n```', { parse_mode: 'MarkdownV2' });
+  } else {
+    // NÃO manda o payform como se fosse link SBP: o AuraWallet (Link SBP) só paga qr.nspk.ru
+    await avisar(
+      `⚠️ SNOWFALL #${order.id} · conta ${order.game_id} · ${rec.nome} · ${cob.amount} ₽\n`
+      + `Não consegui gerar o QR SBP (qr.nspk.ru) após 3 tentativas. Reprocesse no painel (botão Porta C) pra gerar o QR de novo, ou pague pelo checkout no navegador: ${cob.paymentUrl}`);
+  }
   return rec;
 }
 
