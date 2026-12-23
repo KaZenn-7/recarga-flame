@@ -422,8 +422,10 @@ async function portaC(id,btn){
   try{
     const r=await api('/api/admin/orders/'+id+'/porta-c',{method:'POST'});
     const res=r.result||{};
-    if(r.ok)alert('Porta C: pago ('+(res.usdt||'?')+' USDT ≈ '+(res.brl||'?')+' R$). A entrega confirma sozinha pelo poller.');
-    else alert('Porta C não concluiu: '+(res.status||'erro')+(res.msg?' — '+res.msg:'')+'\n\nPague manual pelo QR se precisar.');
+    if(r.ok&&!r.fallback)alert('💳 Cartão (Porta C): pago ('+(res.usdt||'?')+' USDT ≈ '+(res.brl||'?')+' R$). A entrega confirma sozinha.');
+    else if(r.ok&&r.fallback)alert('💳 Cartão recusado (estornado, nada debitado) → entregue via ⭐ Stars automaticamente ✅');
+    else if(r.fallback)alert('💳 Cartão recusado (estornado). Fallback Stars não concluiu: '+(r.fallback.why||'?')+'.\nResolva manual (pague Stars ou o QR).');
+    else alert('💳 Cartão não concluiu: '+(res.status||'erro')+(res.msg?' — '+res.msg:'')+'.\nPague manual pelo QR ou use Stars.');
   }catch(e){alert('Porta C falhou: '+e.message);}
   btn.disabled=false;btn.textContent='⚡ Pagar automático (Porta C)';
   refreshOrders(false);

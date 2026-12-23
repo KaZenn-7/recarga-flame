@@ -686,8 +686,13 @@ app.post('/api/admin/orders/:id/porta-c', admin, async (req, res) => {
   if (!nspk && !cardCode) return res.status(409).json({ error: 'Produto sem código de cartão (card_code).' });
   const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk });
   db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } } }), o.id);
-  if (r.status === 'success') markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]);
-  res.json({ ok: r.status === 'success', result: r });
+  if (r.status === 'success') { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return res.json({ ok: true, result: r }); }
+  // cartão recusado e estornado (nada debitado) + produto tem Stars → fallback automático para Stars
+  if (r.refunded && (PRODUCTS[o.product]?.stars || 0) > 0) {
+    const sr = await autopay(o.id).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
+    return res.json({ ok: !!(sr && sr.ok), result: r, fallback: { via: 'stars', ...sr } });
+  }
+  res.json({ ok: false, result: r });
 });
 rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24 });
 // fiscal (Fase 1): compras de USDT, USDT gasto em Stars, relatório mensal — só painel, nada visível ao cliente
