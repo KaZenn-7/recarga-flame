@@ -987,10 +987,15 @@ app.get('/api/admin/products', admin, (req, res) => {
       const l = profitCents(r.cents, r.stars || 0); // com o custo ATUAL da Star
       const RB = Number(getSetting('usdt_brl', '5.68')) || 5.68; // R$/USDT de aquisição
       const custoCartao = (r.usdt || 0) * RB * 100; // em centavos
+      const starCost = r.cents - l; // custo em Stars (R$), p/ recalcular com desconto
+      const d = (frac) => { const v = r.cents * (1 - frac); const ls = v - starCost, lc = r.usdt ? v - custoCartao : null; return { ls: Math.round(ls), ms: v ? ls / v : 0, lc: lc != null ? Math.round(lc) : null, mc: (lc != null && v) ? lc / v : null }; };
+      const d5 = d(0.05), d10 = d(0.10); // cupom de 5% e 10% de desconto ao cliente
       const lucroCartao = r.usdt ? r.cents - custoCartao : null;
       const margemCartao = (r.usdt && r.cents) ? lucroCartao / r.cents : null;
       return { ...r, cat: categoria(r), ativo: r.ativo | 0, img: r.img || `/img/${r.key}.webp`, lucro: Math.round(l), margem: r.cents ? l / r.cents : 0,
-        lucroCartao: lucroCartao != null ? Math.round(lucroCartao) : null, margemCartao, usdtBrl: RB };
+        lucroCartao: lucroCartao != null ? Math.round(lucroCartao) : null, margemCartao, usdtBrl: RB,
+        lucro5: d5.ls, margem5: d5.ms, lucro10: d10.ls, margem10: d10.ms,
+        lucroCartao5: d5.lc, margemCartao5: d5.mc, lucroCartao10: d10.lc, margemCartao10: d10.mc };
     }).sort(ordemVitrine); // mesma ordem da loja
   res.json(list);
 });
