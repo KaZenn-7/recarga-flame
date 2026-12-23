@@ -68,10 +68,15 @@ export function cartaoPausado() { const corte = Date.now() - BRK_WIN; while (FAL
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Entrega por cartão (Porta C) para QUALQUER produto: usa o nspk pré-criado (Snowfall) ou cria sob demanda via card_code.
-export async function entregarCartao({ gameId, cardCode, nspk }) {
+export async function entregarCartao({ gameId, cardCode, nspk, paymentUrl = null }) {
   if (!portaCDisponivel()) return { status: 'error', msg: 'conta secundária não configurada' };
-  let rub = null, paymentUrl = null;
-  if (!nspk) {
+  let rub = null;
+  // O NSPK (QR SBP) expira em ~2 min: SEMPRE pagamos um QR fresco, extraído na hora.
+  if (paymentUrl) {
+    // fatura já aberta (ex.: Snowfall) — re-extrai um QR NOVO dela (a fatura vive 60 min)
+    nspk = await extrairNspk(paymentUrl);
+    if (!nspk) return { status: 'error', msg: 'extração NSPK falhou (fatura aberta)' };
+  } else if (!nspk) {
     if (!cardCode) return { status: 'error', msg: 'produto sem card_code' };
     const c = await criarCobranca(gameId, cardCode);
     if (!c.ok) return { status: 'error', msg: 'create: ' + c.msg };

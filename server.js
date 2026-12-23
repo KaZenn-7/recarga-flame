@@ -333,7 +333,7 @@ async function notifyPaidSnowfall(o) {
       db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ porta_c: { nspk: rec.nspk, paymentUrl: rec.paymentUrl, rub: rec.rub } }), o.id);
       // Auto-pagamento por cartão (modo do painel ≥ 1). Sem isso, o QR fica para pagamento manual. REVISAR espera aprovação.
       if (rec.nspk && cardElegivel(o) && !(riskOf(o).length && !o.approved_at)) {
-        const r = await entregarPorCartao(o, { nspk: rec.nspk });
+        const r = await entregarPorCartao(o, { nspk: rec.nspk, paymentUrl: rec.paymentUrl });
         if (!r.ok && !r.emCurso) tgSend(`💳 Snowfall #${o.id}: pagamento automático ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — pague o QR acima manualmente.`, 'pedidos').catch(() => {});
       }
       return;
@@ -379,7 +379,7 @@ function cardElegivel(o) {                  // produto pode ser pago por cartão
   return true;
 }
 // Executa UM pagamento por cartão, serializado. Retorna {ok, result?, refunded?, paused?, emCurso?, why?}.
-async function entregarPorCartao(o, { nspk = null } = {}) {
+async function entregarPorCartao(o, { nspk = null, paymentUrl = null } = {}) {
   const p = PRODUCTS[o.product] || {};
   const cardCode = p.card_code || '';
   if (!nspk && !cardCode) return { ok: false, why: 'sem card_code' };
@@ -392,7 +392,7 @@ async function entregarPorCartao(o, { nspk = null } = {}) {
   portaCEmCurso.add(o.id);
   const task = cadeiaCartao.then(async () => {
     try {
-      const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk });
+      const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk, paymentUrl });
       let info = {}; try { info = JSON.parse(db.prepare('SELECT autopay_info FROM orders WHERE id=?').get(o.id)?.autopay_info || '{}'); } catch { /* */ }
       db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } } }), o.id);
       if (r.status === 'success') { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return { ok: true, result: r }; }
@@ -426,8 +426,8 @@ async function tentarCartao(o) {
   const pm = PRODUCTS[o.product] || {};
   tgSend(`💳 CARTÃO RECUSADO · #${o.id} · ${pm.nome || o.product} · ID ${o.game_id} (${o.nickname})\n`
     + `Motivo: ${motivo}\n`
-    + `⏱ ~5 min pra pagar o QR abaixo MANUALMENTE no AuraWallet; depois vai automático pro Stars.\n`
-    + `Se pagar manual, toque "Marcar entregue" no pedido (senão entrega em dobro).`, 'pedidos').catch(() => {});
+    + `Pra tentar de novo por cartão, use o botão "💳 Cartão" no painel (gera um QR NOVO e paga). O QR abaixo EXPIRA em ~2 min.\n`
+    + `Em ~5 min sem resolver, entrego por Stars. Se pagar manual, toque "Marcar entregue" (senão entrega em dobro).`, 'pedidos').catch(() => {});
   tgSend(nspk, 'pedidos').catch(() => {}); // QR SBP em mensagem própria (fácil de copiar)
   agendarStarsFallback(o.id);
   return { ok: false, skipStars: true }; // segura o Stars; o timeout de 5 min cuida
@@ -791,9 +791,10 @@ app.post('/api/admin/orders/:id/porta-c', admin, async (req, res) => {
   if (!o || o.status !== 'paid') return res.status(409).json({ error: 'Pedido não está aguardando entrega.' });
   const info = o.autopay_info ? JSON.parse(o.autopay_info) : {};
   const nspk = (info.porta_c && info.porta_c.nspk) || null; // Snowfall: QR pré-criado; outros: cria sob demanda
-  if (!nspk && !(PRODUCTS[o.product]?.card_code)) return res.status(409).json({ error: 'Produto sem código de cartão (card_code).' });
+  const paymentUrl = (info.porta_c && info.porta_c.paymentUrl) || null; // fatura aberta (Snowfall) → re-extrai QR fresco na hora
+  if (!nspk && !paymentUrl && !(PRODUCTS[o.product]?.card_code)) return res.status(409).json({ error: 'Produto sem código de cartão (card_code).' });
   const temStars = (PRODUCTS[o.product]?.stars || 0) > 0;
-  const r = await entregarPorCartao(o, { nspk }); // mesma fila serial + float + guarda por pedido do fluxo automático
+  const r = await entregarPorCartao(o, { nspk, paymentUrl }); // mesma fila serial + float + guarda por pedido do fluxo automático
   if (r.ok) return res.json({ ok: true, result: r.result });
   if (r.emCurso) return res.status(409).json({ error: 'Entrega por cartão já em andamento para este pedido.' });
   // recusado/estornado OU cartão pausado + produto tem Stars → fallback automático para Stars
