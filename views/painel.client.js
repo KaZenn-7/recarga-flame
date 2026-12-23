@@ -49,11 +49,12 @@ function renderTabs(){
     `<button class="tab ${s===cur?'on':''}" data-s="${s}">${LABEL[s]}<span class="c">${count(s)}</span></button>`).join('');
   document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{cur=b.dataset.s;location.hash=cur;render();});
 }
+function viaLabel(v){return v==='porta_c'?'💳 Cartão':v==='manual'?'✋ Manual':v?('⭐ Stars'+(v==='aprovado'?' (aprovado)':v==='toque'?' (1 toque)':'')):'';}
 function card(o){
   const tl=[];
   if(o.created)tl.push('Criado '+o.created);
   if(o.paid)tl.push('Pago '+o.paid);
-  if(o.delivered)tl.push('Entregue '+o.delivered);
+  if(o.delivered)tl.push('Entregue '+o.delivered+(o.via?' · '+viaLabel(o.via):''));
   let acts='';
   if(o.status==='paid'){
     acts=`<div class="acts">${o.pc?'':(o.tg?`<a class="a-tg" href="${esc(o.tg)}" target="_blank" rel="noopener" data-act="backFrom" data-id="${o.id}">Abrir no Telegram · ${o.stars}★</a>`:'')}

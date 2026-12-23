@@ -770,20 +770,21 @@ function renderHome(){
   buildCatalog(m,{onPick:el=>openIdSheet(el.dataset.k)});
   const v=document.querySelector('.vit');if(v)v.classList.add('hide'); // esconde a vitrine SEO quando a nova monta (o ld+json continua para buscadores)
 }
-// clique do banner: sem conta → card de ID; com conta → compra direta da coleção (ou motivo se bloqueada)
-function bannerFrostfire(){
-  if(!conta){openIdSheet('frostfire_full');return;}
-  const why=(conta.blocked||{})['frostfire_full'];
-  if(why){show(2);$('err2').textContent=why;setTimeout(()=>$('err2').scrollIntoView({behavior:'smooth',block:'center'}),60);return;}
-  car=['frostfire_full'];track('select');setAdd(false);$('err2').textContent='';$('err3').textContent='';fillConfirm();saveState();show(3);
+// clique do banner Snowfall: rola até a seção Snowfall na home (cliente escolhe o Gold ou os flocos)
+function bannerSnow(){
+  const el=document.getElementById('catHome-snowfall')||document.querySelector('[id$="-snowfall"]');
+  if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+  track('select');
 }
-// banner do evento Frostfire (persistente no topo); só se a coleção completa estiver ativa
+// banner de NOVIDADE: Snowfall em destaque no topo (persistente); só se houver Snowfall ativo
 function renderFfBanner(){
   const b=$('ffBanner');if(!b)return;
-  const ff=prodOf('frostfire_full');
-  if(!ff){b.innerHTML='';return;}
-  b.innerHTML=`<button class="ffbanner" type="button" aria-label="Comprar ${esc(ff.nome)}"><span class="ffb-art"><img src="${esc(ff.img)}" alt="" loading="lazy" data-hide-err></span><span class="ffb-txt"><span class="ffb-k">Coleção em destaque</span><b class="ffb-t">${esc(ff.nome)}</b><span class="ffb-sub">Coleção completa · ${brl(ff.cents)}</span><span class="ffb-cta">Garantir agora →</span></span></button>`;
-  b.querySelector('.ffbanner').onclick=bannerFrostfire;
+  const snows=produtos.filter(p=>p.cat==='Snowfall');
+  const sg=prodOf('snow_gold')||snows[0];
+  if(!sg||!snows.length){b.innerHTML='';return;}
+  const min=Math.min(...snows.map(p=>p.cents));
+  b.innerHTML=`<button class="ffbanner" type="button" aria-label="Ver Snowfall"><span class="ffb-art"><img src="${esc(sg.img)}" alt="" loading="lazy" data-hide-err></span><span class="ffb-txt"><span class="ffb-k">❄️ Novidade</span><b class="ffb-t">Snowfall</b><span class="ffb-sub">Nova coleção de inverno · a partir de ${brl(min)}</span><span class="ffb-cta">Ver coleção →</span></span></button>`;
+  b.querySelector('.ffbanner').onclick=bannerSnow;
 }
 
 /* etapa 3: confirmar + pagar */

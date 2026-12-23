@@ -740,6 +740,7 @@ function painelOrders() {
       risk: o.status === 'paid' ? riskOf(o) : [],
       chk: o.status === 'paid' ? chkOf(o) : null, chkOn: chkOn(),
       ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall', autoPay: autoPayOn, cardCode: p.card_code || '', usdt: p.usdt || 0, cardOk: !!p.card_code && (cardMin <= 0 || (p.usdt || 0) >= cardMin),
+      via: o.entrega_via || null, // canal de entrega: porta_c (cartão) · auto/toque/aprovado (Stars) · manual
       canPay: o.status === 'paid' ? canAutopay(o) : null,
       canApprove: o.status === 'paid' ? canApprove(o) : false, approved: !!o.approved_at,
       blocked: orderBlocked(o),
