@@ -60,7 +60,7 @@ switch (cmd) {
     if (a1 !== undefined && Number.isFinite(Number(a1))) { s.saldo = Number(a1); if (s.saldo > piso) s.alerted = false; }
     if (s.saldo <= piso && !s.alerted) {
       const dep = Math.max(teto - s.saldo, 0);
-      await send(`⚠️ AuraWallet: SALDO BAIXO\nSaldo: ${s.saldo} USDT (piso ${piso}, fase ${s.fase})\nRecarregar até ${teto} USDT → depositar ~${dep.toFixed(0)} USDT (taxa de rede 2 USDT).\nResto do USDT fica na Binance.`);
+      await send(`⚠️ AuraWallet: SALDO BAIXO\nSaldo: ${s.saldo} USDT (piso ${piso}, fase ${s.fase})\nRecarregar até ${teto} USDT → depositar ~${(dep + 4).toFixed(0)} USDT (taxa ~4: 2 rede + 2 AuraWallet; chegam ~${dep.toFixed(0)}).\nResto do USDT fica na Binance.`);
       s.alerted = true;
       console.log(`[${new Date().toISOString()}] ALERTA enviado (saldo ${s.saldo} <= piso ${piso})`);
     } else {
