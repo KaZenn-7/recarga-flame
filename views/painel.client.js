@@ -61,7 +61,7 @@ function card(o){
   if(o.status==='paid'&&!o.pc&&o.canPay&&o.canPay.ok)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="payNow" data-id="'+o.id+'">⭐ Pagar '+o.stars+'★</button>');
   else if(o.status==='paid'&&!o.pc&&o.canApprove&&o.car&&o.car.aprov>1)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="approveCar" data-id="'+o.id+'">✅ Aprovar carrinho ('+o.car.aprov+' itens)</button>');
   else if(o.status==='paid'&&!o.pc&&o.canApprove)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="approveNow" data-id="'+o.id+'">✅ Aprovar e pagar</button>');
-  if(o.status==='paid'&&!o.pc&&o.autoPay&&o.cardCode)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-card" data-act="portaC" data-id="'+o.id+'">💳 Cartão</button>');
+  if(o.status==='paid'&&!o.pc&&o.autoPay&&o.cardCode&&o.cardOk)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-card" data-act="portaC" data-id="'+o.id+'">💳 Cartão</button>');
   const apb=o.pc?'':o.status!=='paid'?(o.ap==='incerto'?'<div class="chk">Pagamento automático ficou incerto — resolvido manualmente.</div>':''):
     o.ap==='incerto'?'<div class="chk diverge">🚨 Pagamento incerto: '+esc((o.apInfo&&o.apInfo.erro)||'')+'. <button class="rechk" data-act="verifyPay" data-id="'+o.id+'">🔍 verificar cobrança</button></div>':
     o.ap==='paying'?'<div class="chk wait">⏳ Pagando no bot…</div>':

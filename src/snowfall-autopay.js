@@ -54,6 +54,11 @@ async function criarCobranca(gameId, cardCode) {
 }
 async function extrairNspk(paymentUrl) { const r = await run(['aura-mini/extract-nspk.mjs', paymentUrl], 45000); const m = r.stdout.match(/https:\/\/qr\.nspk\.ru\/[A-Z0-9]+/); return m ? m[0] : null; }
 
+// Disjuntor: pausa o cartão se houver muitas recusas num intervalo curto (anti-fraude do rail)
+const FALHAS = []; const BRK_N = 3, BRK_WIN = 10 * 60_000;
+export function cartaoPausado() { const corte = Date.now() - BRK_WIN; while (FALHAS.length && FALHAS[0] < corte) FALHAS.shift(); return FALHAS.length >= BRK_N; }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 // Entrega por cartão (Porta C) para QUALQUER produto: usa o nspk pré-criado (Snowfall) ou cria sob demanda via card_code.
 export async function entregarCartao({ gameId, cardCode, nspk }) {
   if (!portaCDisponivel()) return { status: 'error', msg: 'conta secundária não configurada' };
@@ -66,6 +71,8 @@ export async function entregarCartao({ gameId, cardCode, nspk }) {
     nspk = await extrairNspk(c.paymentUrl);
     if (!nspk) return { status: 'error', msg: 'extração NSPK falhou' };
   }
+  await sleep(1000 + Math.floor(Math.random() * 3000)); // jitter: evita rajada (gatilho anti-fraude)
   const r = await pagarPortaC(nspk, { pay: true });
+  if (r.status !== 'success') FALHAS.push(Date.now()); // alimenta o disjuntor
   return { ...r, rub: r.rub || rub };
 }

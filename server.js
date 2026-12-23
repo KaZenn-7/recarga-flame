@@ -24,7 +24,7 @@ import { initExtratoMp } from './src/extrato-mp.js';
 import { initCheckout } from './src/checkout.js';
 import { initCarrinho } from './src/carrinho.js';
 import * as snowfall from './src/snowfall.js';
-import { pagarPortaC, portaCDisponivel, entregarCartao } from './src/snowfall-autopay.js';
+import { pagarPortaC, portaCDisponivel, entregarCartao, cartaoPausado } from './src/snowfall-autopay.js';
 
 const env = process.env;
 for (const k of ['MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET', 'ADMIN_USER', 'ADMIN_PASS', 'PUBLIC_URL']) {
@@ -643,6 +643,7 @@ rotasLogin(app); // /login, /login/senha, /login/codigo, /logout: src/login.js
 function painelOrders() {
   const rows = db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
   const autoPayOn = env.SNOWFALL_AUTO_PAY === '1' && portaCDisponivel(); // Porta C automática pronta?
+  const cardMin = Number(getSetting('card_min_usdt', '0')) || 0; // mínimo do cartão em USDT (0 = sem mínimo)
   // carrinho: posição de cada item ("2/3") e quantos itens dá para aprovar juntos
   const carIds = {};
   for (const o of rows.slice().reverse()) if (o.carrinho_id) (carIds[o.carrinho_id] ||= []).push(o.id);
@@ -663,7 +664,7 @@ function painelOrders() {
       paidTs: o.paid_at ? Date.parse(o.paid_at.replace(' ', 'T') + 'Z') : null,
       risk: o.status === 'paid' ? riskOf(o) : [],
       chk: o.status === 'paid' ? chkOf(o) : null, chkOn: chkOn(),
-      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall', autoPay: autoPayOn, cardCode: p.card_code || '', usdt: p.usdt || 0,
+      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall', autoPay: autoPayOn, cardCode: p.card_code || '', usdt: p.usdt || 0, cardOk: !!p.card_code && (cardMin <= 0 || (p.usdt || 0) >= cardMin),
       canPay: o.status === 'paid' ? canAutopay(o) : null,
       canApprove: o.status === 'paid' ? canApprove(o) : false, approved: !!o.approved_at,
       blocked: orderBlocked(o),
@@ -684,6 +685,14 @@ app.post('/api/admin/orders/:id/porta-c', admin, async (req, res) => {
   const info = o.autopay_info ? JSON.parse(o.autopay_info) : {};
   const nspk = info.porta_c && info.porta_c.nspk; // Snowfall: QR já pré-criado; outros: cria sob demanda via card_code
   if (!nspk && !cardCode) return res.status(409).json({ error: 'Produto sem código de cartão (card_code).' });
+  const prodUsdt = PRODUCTS[o.product]?.usdt || 0;
+  const cardMin = Number(getSetting('card_min_usdt', '0')) || 0;
+  if (!nspk && cardMin > 0 && prodUsdt > 0 && prodUsdt < cardMin) return res.status(409).json({ error: `Abaixo do mínimo do cartão (${prodUsdt} < ${cardMin} USDT) — use Stars.` });
+  if (cartaoPausado()) { // disjuntor: muitas recusas recentes → não arrisca, cai no Stars
+    tgSend(`🧯 Cartão PAUSADO (muitas recusas recentes) — pedido #${o.id} indo pro Stars.`, 'alertas').catch(() => {});
+    if ((PRODUCTS[o.product]?.stars || 0) > 0) { const sr = await autopay(o.id).catch((e) => ({ ok: false, why: String((e && e.message) || e) })); return res.json({ ok: !!(sr && sr.ok), result: { status: 'skipped', msg: 'cartão pausado (disjuntor)' }, fallback: { via: 'stars', ...sr } }); }
+    return res.status(409).json({ error: 'Cartão pausado (muitas recusas). Tente mais tarde ou entregue manual.' });
+  }
   const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk });
   db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } } }), o.id);
   if (r.status === 'success') { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return res.json({ ok: true, result: r }); }
