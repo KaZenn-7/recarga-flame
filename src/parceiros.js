@@ -464,6 +464,41 @@ app.get('/api/admin/coupons/:code/extrato', admin, (req, res) => {
 });
 
 // ---------- Página do parceiro (link privado, só leitura; nunca mostra lucro, margem ou custos) ----------
+// Histórico de pedidos ENTREGUES do parceiro (JSON) — só do cupom dele; busca é client-side
+app.get('/parceiro/:token/pedidos', limit(60), (req, res) => {
+  const tk = String(req.params.token || '');
+  const c = /^[A-Za-z0-9_-]{20,40}$/.test(tk) ? db.prepare('SELECT * FROM coupons WHERE ptoken=?').get(tk) : null;
+  res.set('X-Robots-Tag', 'noindex, nofollow').set('Cache-Control', 'no-store');
+  if (!c) return res.status(404).json({ error: 'Link inválido.' });
+  const ctx = makePartnerCtx();
+  const fmt = (t) => (t ? new Date(t.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : null);
+  const pedidos = db.prepare("SELECT * FROM orders WHERE coupon=? AND status='delivered' ORDER BY id DESC LIMIT 3000").all(c.code)
+    .map((o) => ({ id: o.id, produto: o.prod_nome || o.product, gameId: String(o.game_id), nick: o.nickname || '', email: o.email || '', cents: o.cents, desconto: o.discount_cents || 0, entregue: fmt(o.delivered_at) || fmt(o.paid_at), comissao: Math.round(comOf(o, ctx.pctOf)) }));
+  res.json({ code: c.code, pedidos });
+});
+
+// JS da página do parceiro (externo por causa da CSP: script-src 'self')
+const PARC_JS = `(function(){
+var base=location.pathname.replace(/\\/+$/,'');var PEDS=null;
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';';});}
+function brl(c){return 'R$ '+(Number(c)/100).toFixed(2).replace('.',',');}
+var tabs=document.querySelectorAll('.tb');
+tabs.forEach(function(b){b.addEventListener('click',function(){
+tabs.forEach(function(x){x.classList.toggle('on',x===b);});
+document.getElementById('resumo').classList.toggle('hide',b.dataset.t!=='resumo');
+document.getElementById('hist').classList.toggle('hide',b.dataset.t!=='hist');
+if(b.dataset.t==='hist'&&PEDS===null)load();});});
+function load(){fetch(base+'/pedidos',{headers:{accept:'application/json'}}).then(function(r){return r.json();}).then(function(j){PEDS=(j&&j.pedidos)||[];render();}).catch(function(){document.getElementById('plist').innerHTML='<div class="note" style="padding:10px">Erro ao carregar. Recarregue a página.</div>';});}
+function render(){var q=(document.getElementById('q').value||'').toLowerCase().trim();var el=document.getElementById('plist');
+if(!PEDS.length){el.innerHTML='<div class="note" style="padding:10px">Nenhuma venda entregue com seu cupom ainda.</div>';return;}
+var list=PEDS.filter(function(o){if(!q)return true;return(String(o.id).indexOf(q)>=0)||(String(o.gameId).toLowerCase().indexOf(q)>=0)||((o.nick||'').toLowerCase().indexOf(q)>=0)||((o.email||'').toLowerCase().indexOf(q)>=0);});
+if(!list.length){el.innerHTML='<div class="note" style="padding:10px">Nada encontrado.</div>';return;}
+var tot=list.reduce(function(a,o){return a+o.comissao;},0);
+el.innerHTML='<div class="note" style="margin:0 0 8px">'+list.length+' pedido(s) · comissao somada '+brl(tot)+'</div>'+list.map(function(o){return '<div class="po"><div class="poh"><b>#'+o.id+'</b> &middot; '+esc(o.produto)+'<span class="com">+'+brl(o.comissao)+'</span></div><div class="pod">'+esc(o.nick)+' &middot; ID '+esc(o.gameId)+'</div><div class="pod">'+esc(o.email)+'</div><div class="pod">'+brl(o.cents)+(o.desconto?' &middot; cupom -'+brl(o.desconto):'')+' &middot; entregue '+esc(o.entregue||'')+'</div></div>';}).join('');}
+var qi=document.getElementById('q');if(qi)qi.addEventListener('input',render);
+})();`;
+app.get('/js/parceiro.js', (req, res) => { res.set('Cache-Control', 'public, max-age=300').type('application/javascript').send(PARC_JS); });
+
 app.get('/parceiro/:token', limit(30), (req, res) => {
   const tk = String(req.params.token || '');
   const c = /^[A-Za-z0-9_-]{20,40}$/.test(tk) ? db.prepare('SELECT * FROM coupons WHERE ptoken=?').get(tk) : null;
@@ -514,10 +549,18 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:7px 4px
 .note{font-size:12px;color:var(--dim)}.note a{color:var(--orange)}
 @media(max-width:400px){table{font-size:12px}td,th{padding:6px 2px}}
 .off{border-color:var(--orange);background:rgba(255,90,31,.08)}
+.tabs{display:flex;gap:8px;margin-bottom:16px}.tb{flex:1;padding:9px;border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:9px;font:inherit;font-weight:700;cursor:pointer}.tb.on{color:var(--txt);border-color:var(--orange)}
+.hide{display:none}
+#q{width:100%;padding:11px;border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;font:inherit}#q:focus{outline:0;border-color:#45454c}
+.po{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:9px}
+.poh{display:flex;align-items:center;gap:6px;font-size:14px;flex-wrap:wrap}.poh .com{margin-left:auto;color:var(--green);font-weight:800}
+.pod{font-size:12.5px;color:var(--mut);margin-top:3px;word-break:break-word}
 </style></head><body><div class="w">
 <div class="bar"><img src="/img/brand-mark.png" alt=""><b>Recarga <span>Flame</span></b></div>
 <h1>Parceiro ${esc(c.code)}</h1><p class="sub">Seu link: <span class="link">${esc(link)}</span> · cupom <b>${esc(c.code)}</b> (${String(c.desconto_pct).replace('.', ',')}% de desconto para o cliente)</p>
 ${c.ativo ? '' : `<div class="card off">⚠️ <b>O cupom ${esc(c.code)} está desativado no momento.</b> O link não dá desconto e não há novas vendas com ele. Seu histórico e o que você tem a receber continuam aqui.</div>`}
+<div class="tabs"><button class="tb on" type="button" data-t="resumo">Resumo</button><button class="tb" type="button" data-t="hist">Histórico</button></div>
+<div id="resumo">
 ${atual ? `<div class="card"><div class="note">Este mês (${nomeMes(atual.mes)})</div>
 <div class="big">${atual.pct}% <small>de comissão${atual.garantidaPct && atual.idx === atual.garant && atual.ating < atual.garant ? ' · faixa garantida pelo mês anterior' : ''}</small></div>
 <div class="k" style="margin-top:10px"><div><span>Vendas</span><b>${atual.vendas}</b></div><div><span>Faturado</span><b>${brlTxt(atual.faturamento)}</b></div>
@@ -537,6 +580,13 @@ ${hist.map((h) => `<tr><td>${nomeMes(h.m)}</td><td>${h.vendas}</td><td>${brlTxt(
 ${doMes ? `<p class="note" style="margin:4px 0 0">Este mês, em andamento: ${brlTxt(doMes)} (estimado; entra no pagamento do 1º dia útil do mês que vem).</p>` : ''}
 ${pagos.length ? `<table style="margin-top:8px"><tr><th>Pagamento</th><th>Valor</th></tr>${pagos.map((p) => `<tr><td>${localDay(p.paid_at).split('-').reverse().join('/')}${p.ref_mes ? ' · ref. ' + nomeMes(p.ref_mes) : ''}${p.nota ? ' · ' + esc(p.nota) : ''}</td><td>${brlTxt(p.cents)}</td></tr>`).join('')}</table>` : ''}</div>
 <p class="note">Atualizado agora. Dúvidas: <a href="/como-funciona">como funciona</a> · <a href="/perguntas-frequentes">perguntas frequentes</a> · <a href="mailto:suporte@recargaflame.com.br">suporte@recargaflame.com.br</a></p>
+</div>
+<div id="hist" class="hide">
+<div class="card" style="padding:11px"><input id="q" type="search" placeholder="Buscar: nº do pedido, ID do jogo, nick ou e-mail"></div>
+<div id="plist"><div class="note" style="padding:10px">Carregando…</div></div>
+<p class="note">Mostra só os pedidos <b>entregues</b> com o seu cupom, com a comissão de cada venda.</p>
+</div>
+<script src="/js/parceiro.js"></script>
 </div></body></html>`;
   res.type('html').send(html);
 });
