@@ -513,7 +513,8 @@ function renderProds(){
       </div>
       <div class="rt">
         <div class="pr">${brlFromCents(p.cents)}</div>
-        <div class="mg ${p.margem<0?'neg':p.margem<0.15?'low':''}" title="lucro por venda e margem, com o custo atual da Star">lucro ${brlFromCents(p.lucro)} · ${Math.round(p.margem*100)}%${p.margem<0?' · PREJUÍZO':''}</div>
+        <div class="mg ${p.margem<0?'neg':p.margem<0.15?'low':''}" title="lucro por venda e margem, com o custo atual da Star">★ ${brlFromCents(p.lucro)} · ${Math.round(p.margem*100)}%${p.margem<0?' · PREJUÍZO':''}</div>
+        ${p.margemCartao!=null?`<div class="mg ${p.margemCartao<0?'neg':p.margemCartao<0.15?'low':''}" title="lucro e margem pagando por cartão/SBP (Porta C), USDT a R$${p.usdtBrl}">💳 ${brlFromCents(p.lucroCartao)} · ${Math.round(p.margemCartao*100)}%</div>`:''}
         <button class="sw ${p.ativo===1?'on':''}" title="${p.ativo===2?'Em preview — clique para publicar':'Público na loja'}" data-act="toggle" data-key="${esc(p.key)}"></button>
         <div class="ops"><button data-act="openForm" data-key="${esc(p.key)}">Editar</button><button class="del" data-act="delProd" data-key="${esc(p.key)}" data-nome="${esc(p.nome)}">Excluir</button></div>
       </div>

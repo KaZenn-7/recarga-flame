@@ -980,7 +980,12 @@ app.get('/api/admin/products', admin, (req, res) => {
   const list = db.prepare('SELECT * FROM products ORDER BY sort, rowid').all()
     .map((r) => {
       const l = profitCents(r.cents, r.stars || 0); // com o custo ATUAL da Star
-      return { ...r, cat: categoria(r), ativo: r.ativo | 0, img: r.img || `/img/${r.key}.webp`, lucro: Math.round(l), margem: r.cents ? l / r.cents : 0 };
+      const RB = Number(getSetting('usdt_brl', '5.68')) || 5.68; // R$/USDT de aquisição
+      const custoCartao = (r.usdt || 0) * RB * 100; // em centavos
+      const lucroCartao = r.usdt ? r.cents - custoCartao : null;
+      const margemCartao = (r.usdt && r.cents) ? lucroCartao / r.cents : null;
+      return { ...r, cat: categoria(r), ativo: r.ativo | 0, img: r.img || `/img/${r.key}.webp`, lucro: Math.round(l), margem: r.cents ? l / r.cents : 0,
+        lucroCartao: lucroCartao != null ? Math.round(lucroCartao) : null, margemCartao, usdtBrl: RB };
     }).sort(ordemVitrine); // mesma ordem da loja
   res.json(list);
 });
