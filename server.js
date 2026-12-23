@@ -24,6 +24,7 @@ import { initExtratoMp } from './src/extrato-mp.js';
 import { initCheckout } from './src/checkout.js';
 import { initCarrinho } from './src/carrinho.js';
 import * as snowfall from './src/snowfall.js';
+import { pagarPortaC, portaCDisponivel } from './src/snowfall-autopay.js';
 
 const env = process.env;
 for (const k of ['MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET', 'ADMIN_USER', 'ADMIN_PASS', 'PUBLIC_URL']) {
@@ -641,6 +642,7 @@ rotasLogin(app); // /login, /login/senha, /login/codigo, /logout: src/login.js
 
 function painelOrders() {
   const rows = db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
+  const autoPayOn = env.SNOWFALL_AUTO_PAY === '1' && portaCDisponivel(); // Porta C automática pronta?
   // carrinho: posição de cada item ("2/3") e quantos itens dá para aprovar juntos
   const carIds = {};
   for (const o of rows.slice().reverse()) if (o.carrinho_id) (carIds[o.carrinho_id] ||= []).push(o.id);
@@ -661,7 +663,7 @@ function painelOrders() {
       paidTs: o.paid_at ? Date.parse(o.paid_at.replace(' ', 'T') + 'Z') : null,
       risk: o.status === 'paid' ? riskOf(o) : [],
       chk: o.status === 'paid' ? chkOf(o) : null, chkOn: chkOn(),
-      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall',
+      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall', autoPay: autoPayOn,
       canPay: o.status === 'paid' ? canAutopay(o) : null,
       canApprove: o.status === 'paid' ? canApprove(o) : false, approved: !!o.approved_at,
       blocked: orderBlocked(o),
@@ -671,6 +673,21 @@ function painelOrders() {
   });
 }
 app.get('/api/admin/orders', admin, (req, res) => res.json(painelOrders()));
+// Porta C: dispara o pagamento automático do QR SBP (conta secundária, mini app AuraWallet).
+// Dormente sem SNOWFALL_AUTO_PAY=1. Frágil (UI do app) — auxílio ao operador; a entrega final é confirmada pelo poller (owned).
+app.post('/api/admin/orders/:id/porta-c', admin, async (req, res) => {
+  if (!guard(req, res)) return;
+  if (env.SNOWFALL_AUTO_PAY !== '1') return res.status(403).json({ error: 'Porta C automática desligada (SNOWFALL_AUTO_PAY).' });
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o || o.status !== 'paid') return res.status(409).json({ error: 'Pedido não está aguardando entrega.' });
+  if (PRODUCTS[o.product]?.tipo !== 'snowfall') return res.status(400).json({ error: 'Não é Snowfall.' });
+  const info = o.autopay_info ? JSON.parse(o.autopay_info) : {};
+  const nspk = info.porta_c && info.porta_c.nspk;
+  if (!nspk) return res.status(409).json({ error: 'Sem QR NSPK neste pedido (gere a cobrança primeiro).' });
+  const r = await pagarPortaC(nspk, { pay: true });
+  db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...info.porta_c, pago: { ...r, em: Date.now() } } }), o.id);
+  res.json({ ok: r.status === 'success', result: r }); // sucesso → o poller (owned) confirma a entrega
+});
 rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24 });
 // fiscal (Fase 1): compras de USDT, USDT gasto em Stars, relatório mensal — só painel, nada visível ao cliente
 const { fiscalTick, _setCotacao } = initFiscal({ env, db, app, admin, guard, tgSend, getSetting, setSetting, refreshStarCost });

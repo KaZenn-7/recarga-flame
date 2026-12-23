@@ -17,7 +17,7 @@ const ACTS={
   swCup:t=>{t.classList.toggle('on');cupAtivoTxt();}, sw:t=>t.classList.toggle('on'),
   openForm:t=>t.dataset.key===undefined?openForm():openForm(t.dataset.key), closeForm:()=>closeForm(), saveForm:()=>saveForm(),
   toggle:t=>toggle(t.dataset.key), delProd:t=>delProd(t.dataset.key,t.dataset.nome),
-  backFrom:t=>{backFrom=Number(t.dataset.id);}, deliver:t=>deliver(Number(t.dataset.id)),
+  backFrom:t=>{backFrom=Number(t.dataset.id);}, deliver:t=>deliver(Number(t.dataset.id)), portaC:t=>portaC(Number(t.dataset.id),t),
   payNow:t=>payNow(Number(t.dataset.id),t), approveNow:t=>approveNow(Number(t.dataset.id),t), approveCar:t=>approveCar(Number(t.dataset.id),t), verifyPay:t=>verifyPay(Number(t.dataset.id),t),
   block:t=>block(Number(t.dataset.id)), unblock:t=>unblock(Number(t.dataset.id)), refundNow:t=>refundNow(Number(t.dataset.id),t), recheck:t=>recheck(Number(t.dataset.id),t),
 };
@@ -82,7 +82,7 @@ function card(o){
     ' <button class="rechk" data-act="recheck" data-id="'+o.id+'">conferir de novo</button></div>';
   const risk=(o.risk&&o.risk.length)?'<div class="risk"><b>⚠ Revisar antes de entregar</b>'+o.risk.map(function(r){return '<span>· '+esc(r)+'</span>';}).join('')+'</div>':'';
   const blk=o.blocked?'':'<div class="refrow"><button class="lnk" data-act="block" data-id="'+o.id+'">🚫 bloquear cliente</button></div>';
-  const pc=(o.pc&&o.status==='paid'&&o.apInfo&&o.apInfo.porta_c)?(function(){var q=o.apInfo.porta_c;var link=q.nspk||((q.paymentUrl||'')+'/sbp');return '<div class="chk wait">🧊 Snowfall · Porta C'+(q.rub?' · '+q.rub+' ₽':'')+'<br>Copie o QR e pague no AuraWallet:<br><a class="mono" href="'+esc(link)+'" target="_blank" rel="noopener" style="word-break:break-all">'+esc(link)+'</a></div>';})():(o.pc&&o.status==='paid'?'<div class="chk wait">🧊 Snowfall · Porta C — aguardando o QR (gerando/retry). Veja o tópico pedidos no Telegram.</div>':'');
+  const pc=(o.pc&&o.status==='paid'&&o.apInfo&&o.apInfo.porta_c)?(function(){var q=o.apInfo.porta_c;var link=q.nspk||((q.paymentUrl||'')+'/sbp');return '<div class="chk wait">🧊 Snowfall · Porta C'+(q.rub?' · '+q.rub+' ₽':'')+'<br>Copie o QR e pague no AuraWallet:<br><a class="mono" href="'+esc(link)+'" target="_blank" rel="noopener" style="word-break:break-all">'+esc(link)+'</a>'+(o.autoPay?'<br><button class="a-pay" data-act="portaC" data-id="'+o.id+'">⚡ Pagar automático (Porta C)</button>':'')+(q.pago?'<br><small>último: '+esc(q.pago.status)+(q.pago.usdt?' ('+q.pago.usdt+' USDT)':'')+'</small>':'')+'</div>';})():(o.pc&&o.status==='paid'?'<div class="chk wait">🧊 Snowfall · Porta C — aguardando o QR (gerando/retry). Veja o tópico pedidos no Telegram.</div>':'');
   return `<div class="card${NEWS.has(o.id)?' new':''}">
     <div class="chead"><span class="bdg ${o.status}">${BADGE[o.status]}</span>${NEWS.has(o.id)?'<span class="newtag">NOVO</span>':''}${waitTag(o)}${NOST.has(o.id)?'<span class="nost">SEM STARS</span>':''}<span class="oid">#${o.id}</span></div>
     <div class="body">
@@ -413,6 +413,19 @@ async function payNow(id,btn){
   try{const r=await api('/api/admin/orders/'+id+'/autopay',{method:'POST'});alert('Pago ('+r.stars+'★) e marcado como entregue.'+(r.botReply?'\n\nBot do CF: '+r.botReply:''));}
   catch(e){alert(e.message);}
   refreshOrders(false);loadStars();
+}
+async function portaC(id,btn){
+  const o=ORDERS.find(function(x){return x.id===id;});if(!o)return;
+  if(!confirm('Pagar o QR SBP automático (Porta C) do pedido #'+id+'?\n\n'+o.nome+' para '+o.nick+' (ID '+o.gameId+')\n\nGasta USDT da conta secundária no app AuraWallet. Pode falhar (automação frágil) — nesse caso pague manual pelo QR.'))return;
+  btn.disabled=true;btn.textContent='⚡ Pagando…';
+  try{
+    const r=await api('/api/admin/orders/'+id+'/porta-c',{method:'POST'});
+    const res=r.result||{};
+    if(r.ok)alert('Porta C: pago ('+(res.usdt||'?')+' USDT ≈ '+(res.brl||'?')+' R$). A entrega confirma sozinha pelo poller.');
+    else alert('Porta C não concluiu: '+(res.status||'erro')+(res.msg?' — '+res.msg:'')+'\n\nPague manual pelo QR se precisar.');
+  }catch(e){alert('Porta C falhou: '+e.message);}
+  btn.disabled=false;btn.textContent='⚡ Pagar automático (Porta C)';
+  refreshOrders(false);
 }
 async function verifyPay(id,btn){
   btn.disabled=true;btn.textContent='verificando…';
