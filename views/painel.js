@@ -60,6 +60,9 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
 .prow .ops .del{color:var(--red);border-color:rgba(248,81,73,.3)}
 .pinact{opacity:.55}
 .prow .mg{font-size:12px;color:var(--green);margin-top:-4px;font-weight:600;white-space:nowrap}.prow .mg.low{color:var(--gold)}.prow .mg.neg{color:var(--red)}
+.prow .mgd{font-size:11px;color:var(--mut);margin-top:-3px;text-align:right;line-height:1.35}
+.mgbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:var(--mut)}
+.mgbar .mgt{border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:7px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}.mgbar .mgt.on{color:var(--txt);border-color:var(--orange)}
 .mgprev{font-size:12.5px;color:var(--green);margin:-4px 0 12px;font-weight:600;min-height:16px}.mgprev.low{color:var(--gold)}.mgprev.neg{color:var(--red)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .chips button{flex-shrink:0;border:1px solid var(--line);background:var(--panel);color:var(--mut);font:inherit;font-size:13px;font-weight:600;padding:7px 11px;border-radius:99px;cursor:pointer}
@@ -319,7 +322,11 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
       <div class="fg"><label>Stars (interno)</label><input id="f_stars" inputmode="numeric" placeholder="26" autocomplete="off"></div>
     </div>
     <div class="mgprev" id="f_mg"></div>
-    <div class="fg"><label>Código do link Telegram</label><input id="f_code" placeholder="ex.: c_1000" autocomplete="off"><div class="hint">Vira s_&lt;código&gt;_&lt;ID&gt; no link do bot.</div></div>
+    <div class="fg"><label>Código do link Telegram</label><input id="f_code" placeholder="ex.: c_1000" autocomplete="off"><div class="hint">Vira s_&lt;código&gt;_&lt;ID&gt; no link do bot (Stars). Para Snowfall, é o offer_id da CF (ex.: sf27_gold).</div></div>
+    <div class="frow">
+      <div class="fg"><label>Custo cartão (USDT)</label><input id="f_usdt" inputmode="decimal" placeholder="0" autocomplete="off"><div class="hint">Custo real pela Porta C (AuraWallet).</div></div>
+      <div class="fg"><label>Código cartão (CF)</label><input id="f_card" placeholder="ex.: coins/1000" autocomplete="off"><div class="hint">payment_type/item p/ pagar por cartão. Vazio = só Stars.</div></div>
+    </div>
     <div class="frow">
       <div class="fg"><label>Tipo (regra de bloqueio)</label><select id="f_tipo">
         <option value="">Nenhum (Coins)</option>
@@ -327,6 +334,7 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
         <option value="arsenal">Arsenal Pass</option>
         <option value="gold">Gold Pass</option>
         <option value="prime">Prime</option>
+        <option value="snowfall">Snowfall (card/Porta C)</option>
       </select></div>
       <div class="fg"><label>Níveis de passe</label><input id="f_niveis" inputmode="numeric" placeholder="0" autocomplete="off"><div class="hint">0 se não for nível.</div></div>
     </div>

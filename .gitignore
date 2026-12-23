@@ -29,3 +29,7 @@ data/
 # fiscal: CSVs e relatórios gerados (têm ID de jogo de clientes; a fonte é o banco)
 fiscal/registros/20*/
 fiscal/relatorios/
+
+# monitor de saldo AuraWallet
+data/aura-saldo.json
+data/aura-saldo.log

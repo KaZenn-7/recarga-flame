@@ -19,10 +19,12 @@ import { tgApi, tgSend, hhmmSP, initAvisos, orderDest, POLL } from './src/telegr
 import { initMercadoPago } from './src/mercadopago.js';
 import { initAutopay } from './src/autopay.js';
 import { initStars } from './src/stars.js';
-import { initFiscal } from './src/fiscal.js';
+import { initFiscal, usdtLivro } from './src/fiscal.js';
 import { initExtratoMp } from './src/extrato-mp.js';
 import { initCheckout } from './src/checkout.js';
 import { initCarrinho } from './src/carrinho.js';
+import * as snowfall from './src/snowfall.js';
+import { pagarPortaC, portaCDisponivel, entregarCartao, cartaoPausado } from './src/snowfall-autopay.js';
 
 const env = process.env;
 for (const k of ['MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET', 'ADMIN_USER', 'ADMIN_PASS', 'PUBLIC_URL']) {
@@ -84,7 +86,7 @@ loadProducts();
 const { floorCents, profitCents, orderProfit, starNow, starsOf, STARS_LOW, refreshStarCost, starsFila, REAL, realOn, starsEff,
   syncStarsReal, sessionDown, _setStarsReader, starsShortMsg, markDelivered, starsForecast, fcLine, rotasStars } = initStars({ env, db, PRODUCTS,
   brlTxt: (c) => brlTxt(c), orderEv: (...a) => orderEv(...a), deliveredEmail: (o) => deliveredEmail(o), sendMail: (...a) => sendMail(...a), emailCarrinho: (cid) => emailCarrinho(cid),
-  tgEntregue: (...a) => tgEntregue(...a) });
+  tgEntregue: (...a) => tgEntregue(...a), custoCartaoCents: (o) => custoCartaoCents(o) });
 const normCode = (c) => String(c ?? '').trim().toUpperCase();
 // Códigos que o link curto nunca alcançaria: páginas, arquivos e rotas do site são resolvidos antes de /:code.
 const RESERVED_CODES = new Set(['API', 'WEBHOOK', 'PAINEL', 'LOGIN', 'LOGOUT', 'PARCEIRO', 'ADMIN', 'IMG',
@@ -169,9 +171,10 @@ const _setPlayerTtl = (ms) => { PLAYER_TTL = ms; playerCache.clear(); };
 
 // Vitrine: categorias nesta ordem e, dentro de cada uma, do mais barato ao mais caro (produto novo entra no lugar certo sozinho);
 // em Battle Pass, o Gold Pass vem antes dos níveis (pedido do operador)
-const CATEGORIAS = ['Coins', 'Coleções', 'Prime', 'Battle Pass', 'Arsenal Pass'];
+const CATEGORIAS = ['Coins', 'Coleções', 'Snowfall', 'Prime', 'Battle Pass', 'Arsenal Pass'];
 function categoria(p) {
   if (p.tipo === 'wildfire') return 'Coleções';
+  if (p.tipo === 'snowfall') return 'Snowfall';
   if (p.tipo === 'arsenal') return 'Arsenal Pass';
   if (p.tipo === 'prime') return 'Prime';
   if (p.tipo === 'gold' || p.niveis) return 'Battle Pass'; // Gold Pass e níveis de passe
@@ -285,7 +288,7 @@ const maxPriceCents = () => Math.max(0, ...Object.values(PRODUCTS).filter((p) =>
 // ---- Mercado Pago: antifraude, reembolso e sincronização do pagamento: src/mercadopago.js ----
 // (notifyPaid/tgAviso/refundKb/orderEv/avisoFaixa/brlTxt são declarados mais abaixo: vão como funções que repassam)
 const { RISK, lc, fp, isBlocked, orderBlocked, blockClient, unblockClient, paid24, riskOf, podeReembolsar, reembolsar, _setRefundCaller, bloqAuto, syncPayment } = initMercadoPago({ env, MP_URL, db, findOrder, mpHeaders, chkOf: (o) => chkOf(o),
-  brlTxt: (c) => brlTxt(c), notifyPaid: (o) => notifyPaid(o), tgAviso: (...a) => tgAviso(...a), refundKb: (o) => refundKb(o),
+  brlTxt: (c) => brlTxt(c), notifyPaid: (o) => notifyPaidRouter(o), tgAviso: (...a) => tgAviso(...a), refundKb: (o) => refundKb(o),
   orderEv: (...a) => orderEv(...a), avisoFaixa: (o) => avisoFaixa(o), maxPriceCents: () => maxPriceCents(), emailCarrinho: (cid) => emailCarrinho(cid) });
 const brlTxt = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 // ---------- Entrega assistida pelo Telegram ----------
@@ -313,11 +316,100 @@ const _setAssinaturaCanceler = (fn) => { assinaturaCanceler = fn || cancelarAssi
 const { pausado, vigiaPagamentos, resolverIncerto, conferirAtraso, provaCobranca, chkOn, _setInvoiceChecker, _setInvoicePayer, getSetting, setSetting, autopayMode, autopayOn, autoMode, autopayMax, autopayDay, autopay24, canAutopay, canApprove, carrinhoAprovavel, aprovarCarrinho, autopay, chkOf, chkLine, conferir, saldoLine } = initAutopay({ env, db, PRODUCTS, riskOf, starsOf, STARS_LOW, starsFila, REAL, starsEff, syncStarsReal,
   sessionDown, markDelivered, paidKeyboard: (o) => paidKeyboard(o), tgFalha: (...a) => tgFalha(...a), paidText: (o) => paidText(o),
   tgIncerto: (...a) => tgIncerto(...a), setMotivo: (...a) => setMotivo(...a), stopping: () => stopping, getPlayer, ticketNum, BP_NIVEIS, receiptOf: (m, e) => receiptChecker(m, e), starsTx: (q, e) => starsTxReader(q, e),
-  listarAssinaturas: (e) => assinaturasReader(e), cancelarAssinatura: (id, e) => assinaturaCanceler(id, e), tgSub: (m) => tgSend(m, 'sistema') });
+  listarAssinaturas: (e) => assinaturasReader(e), cancelarAssinatura: (id, e) => assinaturaCanceler(id, e), tgSub: (m) => tgSend(m, 'sistema'),
+  tentarCartao: (o) => tentarCartao(o) });
 // ---- Avisos de pedido no Telegram (mensagem, botões, edições, toques): src/telegram.js ----
 const { refundKb, tgDesbloqueado, paidKeyboard, handleTgUpdate, tgPoll, paidText, tgEntregue, tgAviso, notifyPaid, tgIncerto, tgFalha } = initAvisos({ db, riskOf, podeReembolsar, reembolsar, bloqAuto, brlTxt, donateLink, starsOf, starsShortMsg, markDelivered, canAutopay, canApprove, carrinhoAprovavel, aprovarCarrinho, autopay, chkOf, chkLine, conferir, saldoLine });
 // por que este pedido não foi entregue sozinho (guarda o 1º motivo; vira categoria no Analytics)
 const setMotivo = (id, m) => db.prepare('UPDATE orders SET manual_motivo=? WHERE id=? AND manual_motivo IS NULL').run(String(m).slice(0, 160), id);
+// ---- Snowfall (card-only) via Porta C: desvia do trilho de Stars (dormente até SNOWFALL_PORTA_C=1) ----
+const isSnowfall = (o) => PRODUCTS[o.product]?.tipo === 'snowfall';
+async function notifyPaidSnowfall(o) {
+  const prod_code = o.prod_code || PRODUCTS[o.product]?.code;
+  if (env.SNOWFALL_PORTA_C === '1') {
+    try {
+      const rec = await snowfall.iniciarEntrega({ ...o, prod_code });
+      db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ porta_c: { nspk: rec.nspk, paymentUrl: rec.paymentUrl, rub: rec.rub } }), o.id);
+      // Auto-pagamento por cartão (modo do painel ≥ 1). Sem isso, o QR fica para pagamento manual. REVISAR espera aprovação.
+      if (rec.nspk && cardElegivel(o) && !(riskOf(o).length && !o.approved_at)) {
+        const r = await entregarPorCartao(o, { nspk: rec.nspk });
+        if (!r.ok && !r.emCurso) tgSend(`💳 Snowfall #${o.id}: pagamento automático ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — pague o QR acima manualmente.`, 'pedidos').catch(() => {});
+      }
+      return;
+    } catch (e) { tgSend(`⚠️ Snowfall #${o.id}: falha ao criar cobrança Porta C (${String(e?.message).slice(0, 120)}). Tratar manual.`, 'pedidos'); }
+  }
+  tgSend(`🧊 SNOWFALL pago #${o.id} · ${o.nickname} · ID ${o.game_id} · ${o.prod_nome || o.product}\n`
+    + `Porta C ${env.SNOWFALL_PORTA_C === '1' ? '(ver erro acima)' : 'desligada'} — pagar o QR e marcar entregue no painel.`, 'pedidos');
+}
+// Snowfall nunca entra na conferência/entrega de Stars; o resto segue igual.
+function notifyPaidRouter(o) { return isSnowfall(o) ? notifyPaidSnowfall(o) : notifyPaid(o); }
+// poller: confirma entrega de Snowfall pela API da CF (owned) e marca entregue — ativo quando o Snowfall usa Porta C
+if (env.SNOWFALL_PORTA_C === '1') setInterval(() => snowfall.pollEntregas(markDelivered).catch(() => {}), 90_000).unref?.();
+
+// ---------- Entrega por CARTÃO (Porta C): fila serial (um dispositivo AuraWallet) + guarda por pedido + float ----------
+let cadeiaCartao = Promise.resolve();      // serializa pagamentos no app: um de cada vez ("sempre esperar o cartão")
+const portaCEmCurso = new Set();           // idempotência por pedido (não paga o mesmo 2×)
+const floatUsdt = () => { try { return JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data', 'aura-saldo.json'), 'utf8')).saldo ?? null; } catch { return null; } };
+// Custo real do pedido pelo CARTÃO em centavos — ou null se o pedido não é custeado por cartão (usa Stars).
+// Snowfall não tem Stars: SEMPRE custeado pelo cartão (anula as Stars inexistentes). Demais: só quando entregue por cartão.
+function custoCartaoCents(o) {
+  const p = PRODUCTS[o.product] || {};
+  let usdt = null;
+  let info = {}; try { info = o.autopay_info ? JSON.parse(o.autopay_info) : {}; } catch { /* */ }
+  const pago = info && info.porta_c && info.porta_c.pago;
+  if (pago && pago.status === 'success' && pago.usdt != null) usdt = Number(pago.usdt);  // USDT realmente debitado
+  else if (p.tipo === 'snowfall' && p.usdt) usdt = p.usdt;                                // Snowfall: custo do produto (sem Stars)
+  if (!(usdt > 0)) return null;
+  let RB = 5.68;
+  try { RB = Number(getSetting('usdt_brl', '')) || (usdtLivro(db).custoMedio ? usdtLivro(db).custoMedio / 100 : 5.68); } catch { /* */ }
+  return usdt * RB * 100;
+}
+// Modo do AUTO-PAGAMENTO por cartão (ao vivo pelo painel): '0' desligado · '1' só Snowfall · '2' cartão primário pra tudo.
+// É só o auto-pagamento: a criação do QR do Snowfall segue no SNOWFALL_PORTA_C. Default das env antigas (back-compat).
+const cardMode = () => getSetting('card_mode', env.CARD_FIRST === '1' ? '2' : env.SNOWFALL_AUTO_PAY === '1' ? '1' : '0');
+const cardAutoOn = () => cardMode() !== '0';   // auto-pagamento ligado (paga o QR pela conta secundária)
+const cardFirstOn = () => cardMode() === '2';  // cartão primário pra TODOS (Stars vira reserva)
+function cardElegivel(o) {                  // produto pode ser pago por cartão agora?
+  if (!cardAutoOn() || !portaCDisponivel()) return false;
+  const p = PRODUCTS[o.product] || {};
+  if (!p.card_code) return false;          // ex.: 1.000 coins (sem código) → Stars
+  const min = Number(getSetting('card_min_usdt', '0')) || 0;
+  if (min > 0 && (p.usdt || 0) > 0 && (p.usdt || 0) < min) return false; // abaixo do piso do rail
+  return true;
+}
+// Executa UM pagamento por cartão, serializado. Retorna {ok, result?, refunded?, paused?, emCurso?, why?}.
+async function entregarPorCartao(o, { nspk = null } = {}) {
+  const p = PRODUCTS[o.product] || {};
+  const cardCode = p.card_code || '';
+  if (!nspk && !cardCode) return { ok: false, why: 'sem card_code' };
+  const min = Number(getSetting('card_min_usdt', '0')) || 0;
+  if (!nspk && min > 0 && (p.usdt || 0) > 0 && (p.usdt || 0) < min) return { ok: false, why: `abaixo do mínimo (${p.usdt} < ${min} USDT)` };
+  if (cartaoPausado()) return { ok: false, paused: true, why: 'cartão pausado (disjuntor)' };
+  const fl = floatUsdt();
+  if (fl != null && (p.usdt || 0) > 0 && fl < (p.usdt || 0)) return { ok: false, why: `float insuficiente (${fl} < ${p.usdt} USDT)` };
+  if (portaCEmCurso.has(o.id)) return { ok: false, emCurso: true, why: 'já em curso' };
+  portaCEmCurso.add(o.id);
+  const task = cadeiaCartao.then(async () => {
+    try {
+      const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk });
+      let info = {}; try { info = JSON.parse(db.prepare('SELECT autopay_info FROM orders WHERE id=?').get(o.id)?.autopay_info || '{}'); } catch { /* */ }
+      db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } } }), o.id);
+      if (r.status === 'success') { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return { ok: true, result: r }; }
+      return { ok: false, result: r, refunded: !!r.refunded };
+    } finally { portaCEmCurso.delete(o.id); }
+  });
+  cadeiaCartao = task.catch(() => {}); // a fila sobrevive a um erro
+  return task;
+}
+// Tentativa no fluxo AUTOMÁTICO (chamada pelo entregaAuto do autopay). null = cartão não se aplica → Stars primário.
+async function tentarCartao(o) {
+  if (!cardFirstOn() || !cardElegivel(o)) return null;
+  const r = await entregarPorCartao(o);
+  if (r.ok) return { ok: true };
+  if (r.emCurso) return { ok: false, skipStars: true }; // já rodando p/ este pedido → não duplica
+  tgSend(`💳→⭐ #${o.id}: cartão ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — indo pro Stars.`, 'alertas').catch(() => {});
+  return { ok: false }; // erro real → entregaAuto cai pro Stars
+}
 function motivoCat(m) {
   const s = String(m || '');
   if (!s) return 'sem registro';
@@ -621,6 +713,8 @@ rotasLogin(app); // /login, /login/senha, /login/codigo, /logout: src/login.js
 
 function painelOrders() {
   const rows = db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
+  const autoPayOn = cardAutoOn() && portaCDisponivel(); // Porta C automática pronta?
+  const cardMin = Number(getSetting('card_min_usdt', '0')) || 0; // mínimo do cartão em USDT (0 = sem mínimo)
   // carrinho: posição de cada item ("2/3") e quantos itens dá para aprovar juntos
   const carIds = {};
   for (const o of rows.slice().reverse()) if (o.carrinho_id) (carIds[o.carrinho_id] ||= []).push(o.id);
@@ -641,7 +735,7 @@ function painelOrders() {
       paidTs: o.paid_at ? Date.parse(o.paid_at.replace(' ', 'T') + 'Z') : null,
       risk: o.status === 'paid' ? riskOf(o) : [],
       chk: o.status === 'paid' ? chkOf(o) : null, chkOn: chkOn(),
-      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null,
+      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall', autoPay: autoPayOn, cardCode: p.card_code || '', usdt: p.usdt || 0, cardOk: !!p.card_code && (cardMin <= 0 || (p.usdt || 0) >= cardMin),
       canPay: o.status === 'paid' ? canAutopay(o) : null,
       canApprove: o.status === 'paid' ? canApprove(o) : false, approved: !!o.approved_at,
       blocked: orderBlocked(o),
@@ -651,7 +745,40 @@ function painelOrders() {
   });
 }
 app.get('/api/admin/orders', admin, (req, res) => res.json(painelOrders()));
-rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24 });
+// Porta C: dispara o pagamento automático do QR SBP (conta secundária, mini app AuraWallet).
+// Dormente sem SNOWFALL_AUTO_PAY=1. Frágil (UI do app) — auxílio ao operador; a entrega final é confirmada pelo poller (owned).
+app.post('/api/admin/orders/:id/porta-c', admin, async (req, res) => {
+  if (!guard(req, res)) return;
+  if (!cardAutoOn()) return res.status(403).json({ error: 'Cartão (Porta C) desligado — ligue no painel.' });
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o || o.status !== 'paid') return res.status(409).json({ error: 'Pedido não está aguardando entrega.' });
+  const info = o.autopay_info ? JSON.parse(o.autopay_info) : {};
+  const nspk = (info.porta_c && info.porta_c.nspk) || null; // Snowfall: QR pré-criado; outros: cria sob demanda
+  if (!nspk && !(PRODUCTS[o.product]?.card_code)) return res.status(409).json({ error: 'Produto sem código de cartão (card_code).' });
+  const temStars = (PRODUCTS[o.product]?.stars || 0) > 0;
+  const r = await entregarPorCartao(o, { nspk }); // mesma fila serial + float + guarda por pedido do fluxo automático
+  if (r.ok) return res.json({ ok: true, result: r.result });
+  if (r.emCurso) return res.status(409).json({ error: 'Entrega por cartão já em andamento para este pedido.' });
+  // recusado/estornado OU cartão pausado + produto tem Stars → fallback automático para Stars
+  if ((r.refunded || r.paused) && temStars) {
+    if (r.paused) tgSend(`🧯 Cartão PAUSADO (muitas recusas) — pedido #${o.id} indo pro Stars.`, 'alertas').catch(() => {});
+    const sr = await autopay(o.id).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
+    return res.json({ ok: !!(sr && sr.ok), result: r.result || { status: r.paused ? 'skipped' : 'failed', msg: r.why }, fallback: { via: 'stars', ...sr } });
+  }
+  res.json({ ok: false, result: r.result || { status: 'error', msg: r.why } });
+});
+// Modo do cartão (Porta C) — ligado/desligado ao vivo pelo painel, como o modo do autopay
+const cardInfo = () => ({ pronto: portaCDisponivel(), mode: cardMode(), min: Number(getSetting('card_min_usdt', '0')) || 0, float: floatUsdt(), pausado: cartaoPausado() });
+app.get('/api/admin/card', admin, (req, res) => res.json(cardInfo()));
+app.post('/api/admin/card', admin, (req, res) => {
+  if (!guard(req, res)) return;
+  const m = String(req.body?.mode ?? '');
+  if (!['0', '1', '2'].includes(m)) return res.status(400).json({ error: 'Modo inválido (0/1/2).' });
+  if (m !== '0' && !portaCDisponivel()) return res.status(400).json({ error: 'Conta secundária do cartão não configurada (aura-mini).' });
+  setSetting('card_mode', m);
+  res.json({ ok: true, ...cardInfo() });
+});
+rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24, cardInfo });
 // fiscal (Fase 1): compras de USDT, USDT gasto em Stars, relatório mensal — só painel, nada visível ao cliente
 const { fiscalTick, _setCotacao } = initFiscal({ env, db, app, admin, guard, tgSend, getSetting, setSetting, refreshStarCost });
 // extrato do Mercado Pago: às 8h30 procura retenção/devolução/contestação dos últimos 3 dias (src/extrato-mp.js)
@@ -920,9 +1047,12 @@ function parseProduct(b) {
   const cents = Math.round(Number(b.cents));
   const stars = Math.round(Number(b.stars) || 0);
   const niveis = Math.round(Number(b.niveis) || 0);
-  const tipo = ['', 'wildfire', 'arsenal', 'gold', 'prime'].includes(b.tipo) ? b.tipo : '';
+  const tipo = ['', 'wildfire', 'arsenal', 'gold', 'prime', 'snowfall'].includes(b.tipo) ? b.tipo : '';
   const img = String(b.img || '').trim();
   const ativo = [0, 1, 2].includes(Number(b.ativo)) ? Number(b.ativo) : (b.ativo ? 1 : 0); // 0=inativo,1=público,2=preview
+  const usdt = Math.max(0, Number(b.usdt) || 0);          // custo em USDT via cartão/SBP (cotado no AuraWallet)
+  const card_code = String(b.card_code || '').trim();     // código de criação na CF (ex.: coins/1000); vazio = sem entrega por cartão
+  if (card_code && !/^[a-z]+\/[a-z0-9_]+$/i.test(card_code)) return { err: 'Código cartão inválido (ex.: coins/1000, snowfall/sf27_gold).' };
   if (!/^[a-z0-9_]{2,24}$/.test(key)) return { err: 'Chave inválida (use a-z, 0-9, _, 2-24 caracteres).' };
   if (!nome || nome.length > 60) return { err: 'Nome obrigatório (até 60 caracteres).' };
   if (!code || code.length > 40) return { err: 'Código do link obrigatório (até 40 caracteres).' };
@@ -932,14 +1062,25 @@ function parseProduct(b) {
   if (img && !/^\/img\/[\w.-]+$/.test(img) && !/^https:\/\/[\w.-]+\/[\w./-]*$/.test(img)) {
     return { err: 'Imagem inválida: use /img/arquivo.webp ou uma URL https.' };
   }
-  return { key, nome, code, cents, stars, niveis, tipo, img, ativo };
+  return { key, nome, code, cents, stars, niveis, tipo, img, ativo, usdt, card_code };
 }
 
 app.get('/api/admin/products', admin, (req, res) => {
+  const over = getSetting('usdt_brl', ''); // override manual opcional (setting)
+  const RB = Number(over) || (usdtLivro(db).custoMedio ? usdtLivro(db).custoMedio / 100 : 5.68); // R$/USDT: override ou custo médio real das compras de USDT
   const list = db.prepare('SELECT * FROM products ORDER BY sort, rowid').all()
     .map((r) => {
       const l = profitCents(r.cents, r.stars || 0); // com o custo ATUAL da Star
-      return { ...r, cat: categoria(r), ativo: r.ativo | 0, img: r.img || `/img/${r.key}.webp`, lucro: Math.round(l), margem: r.cents ? l / r.cents : 0 };
+      const custoCartao = (r.usdt || 0) * RB * 100; // em centavos
+      const starCost = r.cents - l; // custo em Stars (R$), p/ recalcular com desconto
+      const d = (frac) => { const v = r.cents * (1 - frac); const ls = v - starCost, lc = r.usdt ? v - custoCartao : null; return { ls: Math.round(ls), ms: v ? ls / v : 0, lc: lc != null ? Math.round(lc) : null, mc: (lc != null && v) ? lc / v : null }; };
+      const d5 = d(0.05), d10 = d(0.10); // cupom de 5% e 10% de desconto ao cliente
+      const lucroCartao = r.usdt ? r.cents - custoCartao : null;
+      const margemCartao = (r.usdt && r.cents) ? lucroCartao / r.cents : null;
+      return { ...r, cat: categoria(r), ativo: r.ativo | 0, img: r.img || `/img/${r.key}.webp`, lucro: Math.round(l), margem: r.cents ? l / r.cents : 0,
+        lucroCartao: lucroCartao != null ? Math.round(lucroCartao) : null, margemCartao, usdtBrl: RB,
+        lucro5: d5.ls, margem5: d5.ms, lucro10: d10.ls, margem10: d10.ms,
+        lucroCartao5: d5.lc, margemCartao5: d5.mc, lucroCartao10: d10.lc, margemCartao10: d10.mc };
     }).sort(ordemVitrine); // mesma ordem da loja
   res.json(list);
 });
@@ -952,8 +1093,8 @@ app.post('/api/admin/products', admin, (req, res) => {
     return res.status(409).json({ error: 'Já existe um produto com essa chave.' });
   }
   const maxSort = db.prepare('SELECT COALESCE(MAX(sort),-1) m FROM products').get().m;
-  db.prepare('INSERT INTO products (key,nome,cents,stars,code,tipo,niveis,img,ativo,sort) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(p.key, p.nome, p.cents, p.stars, p.code, p.tipo, p.niveis, p.img, p.ativo, maxSort + 1);
+  db.prepare('INSERT INTO products (key,nome,cents,stars,code,tipo,niveis,img,ativo,sort,usdt,card_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(p.key, p.nome, p.cents, p.stars, p.code, p.tipo, p.niveis, p.img, p.ativo, maxSort + 1, p.usdt, p.card_code);
   loadProducts();
   res.json({ ok: true });
 });
@@ -964,8 +1105,8 @@ app.put('/api/admin/products/:key', admin, (req, res) => {
   if (!db.prepare('SELECT 1 FROM products WHERE key=?').get(key)) return res.status(404).json({ error: 'Produto não encontrado.' });
   const p = parseProduct({ ...req.body, key });
   if (p.err) return res.status(400).json({ error: p.err });
-  db.prepare('UPDATE products SET nome=?,cents=?,stars=?,code=?,tipo=?,niveis=?,img=?,ativo=? WHERE key=?')
-    .run(p.nome, p.cents, p.stars, p.code, p.tipo, p.niveis, p.img, p.ativo, key);
+  db.prepare('UPDATE products SET nome=?,cents=?,stars=?,code=?,tipo=?,niveis=?,img=?,ativo=?,usdt=?,card_code=? WHERE key=?')
+    .run(p.nome, p.cents, p.stars, p.code, p.tipo, p.niveis, p.img, p.ativo, p.usdt, p.card_code, key);
   loadProducts();
   res.json({ ok: true });
 });
@@ -1288,6 +1429,21 @@ if (process.env.NODE_ENV !== 'test') {
   if (env.TG_BOT_TOKEN && env.TG_CHAT_ID) tgPoll(); // botões do aviso de pago
   if (realOn()) { syncStarsReal(true); setInterval(() => syncStarsReal(true), 5 * 60_000); } // saldo real a cada 5 min
   setInterval(summaryTick, 60_000); // resumo diário à 00h (do dia que terminou)
+  // Vigia: alerta quando um pedido fica PAGO e não entregue além de 25 min (rede de segurança dos dois canais)
+  const vigiaEntregaAvisados = new Set();
+  setInterval(() => {
+    try {
+      const presos = db.prepare(`SELECT id, nickname, game_id, prod_nome, product, (strftime('%s','now') - strftime('%s', paid_at)) AS seg
+        FROM orders WHERE status='paid' AND paid_at IS NOT NULL
+          AND paid_at < datetime('now','-25 minutes') AND paid_at > datetime('now','-24 hours')
+          AND (autopay IS NULL OR autopay NOT IN ('incerto','erro','paying','sent'))`).all();
+      for (const o of presos) {
+        if (vigiaEntregaAvisados.has(o.id)) continue;
+        vigiaEntregaAvisados.add(o.id);
+        tgSend(`⏰ PAGO e NÃO ENTREGUE há ${Math.round(o.seg / 60)} min\n#${o.id} · ${o.prod_nome || o.product} · ${o.nickname} · ID ${o.game_id}\nResolva no painel (entregar/estornar).`, 'alertas').catch(() => {});
+      }
+    } catch (e) { console.error('vigia entrega', e.message); }
+  }, 5 * 60_000).unref?.();
   // virada do mês: congela as faixas do mês fechado; 1º dia útil: comissões a pagar no Telegram
   setInterval(() => { try { freezeTick(); fechamentoTick(); lembreteDadosTick(); } catch (e) { console.error('fechamento', e.message); } }, 60_000);
   setInterval(() => { try { fiscalTick(); } catch (e) { console.error('fiscal', e.message); } }, 60_000); // dia 1º: relatório fiscal do mês anterior

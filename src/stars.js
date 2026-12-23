@@ -4,7 +4,7 @@
 import { userConfig, readStarsBalance } from '../tg-user.js';
 import { tgSend } from './telegram.js';
 
-export function initStars({ env, db, PRODUCTS, brlTxt, orderEv, deliveredEmail, sendMail, emailCarrinho, tgEntregue }) {
+export function initStars({ env, db, PRODUCTS, brlTxt, orderEv, deliveredEmail, sendMail, emailCarrinho, tgEntregue, custoCartaoCents }) {
 // Custos para o piso de preço e o cálculo do lucro (configuráveis no .env).
 // Custo por Star: calculado das COMPRAS de Stars registradas (ver refreshStarCost); STAR_COST_BRL é só o valor
 // inicial, usado enquanto não houver compra registrada. Cada pedido congela o custo da hora da venda (orders.star_cost).
@@ -15,7 +15,11 @@ const costCents = (stars, cost = STAR_NOW) => stars * cost * 100;
 // menor preço que ainda cobre Stars + taxa do MP: final*(1-fee) >= custo
 const floorCents = (stars) => Math.ceil(costCents(stars) / (1 - MP_FEE));
 const profitCents = (cents, stars, cost = STAR_NOW) => cents - costCents(stars, cost) - cents * MP_FEE;
-const orderProfit = (o) => profitCents(o.cents, o.prod_stars || 0, o.star_cost ?? STAR_COST);
+const orderProfit = (o) => {
+  const cc = custoCartaoCents ? custoCartaoCents(o) : null; // custo real pelo cartão: Snowfall (sem Stars) ou pedido entregue por cartão
+  if (cc != null) return o.cents - cc - o.cents * MP_FEE;   // anula as Stars inexistentes do Snowfall; usa o custo USDT real
+  return profitCents(o.cents, o.prod_stars || 0, o.star_cost ?? STAR_COST);
+};
 const starsOf = (o) => o.prod_stars || PRODUCTS[o.product]?.stars || 0;
 // ---------- Saldo de Stars (livro-caixa manual) ----------
 // O saldo real da conta do operador não é legível por API (Bot API só vê o saldo do bot; ler a conta
@@ -181,7 +185,7 @@ const fcLine = (f) => {
 const starNow = () => STAR_NOW;
 
 // rotas do painel (registradas pelo server.js na posição de antes; dependem do autopay, criado depois)
-function rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24 }) {
+function rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24, cardInfo }) {
   function starsInfo() {
     const { s: saldo, n, real } = starsEff();
     const movs = db.prepare('SELECT * FROM stars_ledger ORDER BY id DESC LIMIT 40').all().map((m) => ({
@@ -196,7 +200,8 @@ function rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayM
     return { configurado: n > 0, saldo, fila: starsFila(), low: STARS_LOW, movs,
       custoMedio: c.st ? c.c / c.st / 100 : null, custoConfig: STAR_COST, custoAtual: STAR_NOW, taxaMP: MP_FEE, previsao: starsForecast(), custoFonte: STAR_INFO.fonte, compras,
       real: realOn() ? { ativo: real, at: REAL.at || null, err: REAL.err, manual: starsSaldo().s } : null,
-      autopay: chkOn() ? { on: autopayOn(), mode: autopayMode(), max: autopayMax(), dia: autopayDay(), usado24h: autopay24() } : null };
+      autopay: chkOn() ? { on: autopayOn(), mode: autopayMode(), max: autopayMax(), dia: autopayDay(), usado24h: autopay24() } : null,
+      card: cardInfo ? cardInfo() : null };
   }
   app.get('/api/admin/stars', admin, async (req, res) => {
     if (realOn() && !realFresh()) await syncStarsReal(); // lê se a última leitura envelheceu
