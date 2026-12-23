@@ -30,10 +30,23 @@ async function cfGet(p) {
 export async function consentVersion() { return (await cfGet('/api/payments/prices')).data?.consent?.version || null; }
 
 // a conta já tem este offer de Snowfall? (confirmação de entrega)
+// ownable=true só para itens possuíveis (ex.: Gold, owned:true/false). Flakes são MOEDA: owned vem undefined
+// (não boolean) e nunca confirma por aqui — a confirmação deles é o pagamento da fatura (ver faturaPaga).
 export async function snowfallOwned(gameId, offerId) {
   const d = await cfGet(`/api/payments/snowfall/${gameId}?_=${Date.now()}`);
   const o = (d.data?.offers || []).find((x) => x.id === offerId);
-  return { found: !!o, owned: !!(o && o.owned) };
+  return { found: !!o, owned: !!(o && o.owned), ownable: typeof o?.owned === 'boolean' };
+}
+
+// a fatura AuraPay foi paga? (confirmação por pagamento — usada p/ moeda como flakes, que não tem owned)
+// GET /pay-form/invoice/{id}.data.state: 'paid' (pago) vs 'select_method' (aguardando).
+export async function faturaPaga(paymentUrl) {
+  const inv = (String(paymentUrl || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [null])[0];
+  if (!inv) return false;
+  try {
+    const r = await fetch(`https://api.aurapay.tech/api/v2/pay-form/invoice/${inv}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    return (await r.json())?.data?.state === 'paid';
+  } catch { return false; }
 }
 
 // cria a cobrança na CF (checkout AuraPay) para um offer de Snowfall
@@ -128,7 +141,11 @@ export async function pollEntregas(markDelivered) {
   for (const rec of fila) {
     if (rec.status === 'entregue') continue;
     let owned = false;
-    try { owned = (await snowfallOwned(rec.game_id, rec.offerId)).owned; } catch { /* mantém na fila */ }
+    try {
+      const st = await snowfallOwned(rec.game_id, rec.offerId);
+      if (st.owned) owned = true;                                  // item possuível creditado (ex.: Gold)
+      else if (!st.ownable) owned = await faturaPaga(rec.paymentUrl); // moeda (flakes): confirma pelo pagamento da fatura
+    } catch { /* mantém na fila */ }
     if (owned) {
       try { markDelivered?.(rec.order_id, 'porta_c', [`Snowfall entregue (Porta C/AuraPay): ${rec.nome} em ${rec.game_id}`]); } catch { /* ignore */ }
       entregues++;
