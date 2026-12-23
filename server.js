@@ -408,7 +408,7 @@ async function tentarCartao(o) {
   if (!cardFirstOn() || !cardElegivel(o)) { diag(`SKIP->stars (cardFirstOn=${cardFirstOn()} cardElegivel=${cardElegivel(o)} cardMode=${cardMode()} portaC=${portaCDisponivel()} pausado=${cartaoPausado()})`); return null; }
   diag('tentando cartao...');
   const r = await entregarPorCartao(o);
-  diag(`resultado ${JSON.stringify({ ok: r.ok, paused: r.paused, emCurso: r.emCurso, why: r.why, status: r.result && r.result.status })}`);
+  diag(`resultado ${JSON.stringify({ ok: r.ok, paused: r.paused, emCurso: r.emCurso, why: r.why, status: r.result && r.result.status, refunded: r.refunded, motivo: (r.result && r.result.screen) ? String(r.result.screen).replace(/\s+/g, ' ').slice(0, 220) : null })}`);
   if (r.ok) return { ok: true };
   if (r.emCurso) return { ok: false, skipStars: true }; // já rodando p/ este pedido → não duplica
   tgSend(`💳→⭐ #${o.id}: cartão ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — indo pro Stars.`, 'alertas').catch(() => {});
