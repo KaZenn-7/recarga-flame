@@ -17,6 +17,7 @@ const ACTS={
   swCup:t=>{t.classList.toggle('on');cupAtivoTxt();}, sw:t=>t.classList.toggle('on'),
   openForm:t=>t.dataset.key===undefined?openForm():openForm(t.dataset.key), closeForm:()=>closeForm(), saveForm:()=>saveForm(),
   toggle:t=>toggle(t.dataset.key), delProd:t=>delProd(t.dataset.key,t.dataset.nome),
+  mgMode:t=>{MGMODE=t.dataset.m;renderProds();}, mgCom:t=>{MGCOM=parseFloat(t.dataset.c)||0;renderProds();},
   backFrom:t=>{backFrom=Number(t.dataset.id);}, deliver:t=>deliver(Number(t.dataset.id)), portaC:t=>portaC(Number(t.dataset.id),t),
   payNow:t=>payNow(Number(t.dataset.id),t), approveNow:t=>approveNow(Number(t.dataset.id),t), approveCar:t=>approveCar(Number(t.dataset.id),t), verifyPay:t=>verifyPay(Number(t.dataset.id),t),
   block:t=>block(Number(t.dataset.id)), unblock:t=>unblock(Number(t.dataset.id)), refundNow:t=>refundNow(Number(t.dataset.id),t), recheck:t=>recheck(Number(t.dataset.id),t),
@@ -505,8 +506,23 @@ async function loadProds(){
 function catName(p){
   return p.cat||'Coins'; // vem do servidor (mesma regra da loja)
 }
+var MGMODE='bruta', MGCOM=0; // margem bruta/líquida + comissão do parceiro (0 / 0.3 / 0.45)
+function mgCell(rev,gross){ if(gross==null)return null; var net=MGMODE==='liquida'?(gross*(1-MGCOM)-0.058*rev):gross; return {l:Math.round(net), p:rev?net/rev:0}; }
+function mgCls(p){ return p<0?'neg':p<0.15?'low':''; }
 function renderProds(){
-  document.getElementById('prodList').innerHTML=PRODS.map(p=>`
+  var bar='<div class="mgbar"><span>Margem:</span>'
+    +'<button class="mgt'+(MGMODE==='bruta'?' on':'')+'" data-act="mgMode" data-m="bruta">Bruta</button>'
+    +'<button class="mgt'+(MGMODE==='liquida'?' on':'')+'" data-act="mgMode" data-m="liquida">Líquida</button>'
+    +(MGMODE==='liquida'?'<span style="margin-left:4px">parceiro</span>'
+      +'<button class="mgt'+(MGCOM===0?' on':'')+'" data-act="mgCom" data-c="0">0%</button>'
+      +'<button class="mgt'+(MGCOM===0.3?' on':'')+'" data-act="mgCom" data-c="0.3">30%</button>'
+      +'<button class="mgt'+(MGCOM===0.45?' on':'')+'" data-act="mgCom" data-c="0.45">45%</button>':'')
+    +'</div>';
+  var tit=MGMODE==='liquida'?'líquida (−MP 1% −imposto 4,8%'+(MGCOM?' −comissão '+Math.round(MGCOM*100)+'%':'')+')':'bruta';
+  var rows=PRODS.map(function(p){
+    var s0=mgCell(p.cents,p.lucro), s5=mgCell(p.cents*0.95,p.lucro5), s10=mgCell(p.cents*0.90,p.lucro10);
+    var c0=mgCell(p.cents,p.lucroCartao), c5=mgCell(p.cents*0.95,p.lucroCartao5), c10=mgCell(p.cents*0.90,p.lucroCartao10);
+    return `
     <div class="prow ${p.ativo?'':'pinact'}">
       <img src="${esc(p.img)}" alt="" loading="lazy" data-hide-err>
       <div class="pi">
@@ -515,14 +531,15 @@ function renderProds(){
       </div>
       <div class="rt">
         <div class="pr">${brlFromCents(p.cents)}</div>
-        <div class="mg ${p.margem<0?'neg':p.margem<0.15?'low':''}" title="lucro por venda e margem, com o custo atual da Star (preço cheio)">★ ${brlFromCents(p.lucro)} · ${Math.round(p.margem*100)}%${p.margem<0?' · PREJUÍZO':''}</div>
-        <div class="mgd" title="lucro e margem com cupom de desconto (base Stars)">cupom −5% ${brlFromCents(p.lucro5)}·${Math.round(p.margem5*100)}% · −10% ${brlFromCents(p.lucro10)}·${Math.round(p.margem10*100)}%</div>
-        ${p.margemCartao!=null?`<div class="mg ${p.margemCartao<0?'neg':p.margemCartao<0.15?'low':''}" title="lucro e margem pagando por cartão/SBP (Porta C), USDT a R$${p.usdtBrl} (preço cheio)">💳 ${brlFromCents(p.lucroCartao)} · ${Math.round(p.margemCartao*100)}%</div>
-        <div class="mgd" title="lucro e margem com cupom de desconto (base cartão)">cupom −5% ${brlFromCents(p.lucroCartao5)}·${Math.round(p.margemCartao5*100)}% · −10% ${brlFromCents(p.lucroCartao10)}·${Math.round(p.margemCartao10*100)}%</div>`:''}
+        <div class="mg ${mgCls(s0.p)}" title="★ Stars · margem ${tit} · preço cheio">★ ${brlFromCents(s0.l)} · ${Math.round(s0.p*100)}%${s0.p<0?' · PREJUÍZO':''}</div>
+        <div class="mgd" title="★ Stars com cupom">cupom −5% ${brlFromCents(s5.l)}·${Math.round(s5.p*100)}% · −10% ${brlFromCents(s10.l)}·${Math.round(s10.p*100)}%</div>
+        ${c0?`<div class="mg ${mgCls(c0.p)}" title="💳 cartão/SBP (Porta C) · margem ${tit} · USDT a R$${p.usdtBrl} · preço cheio">💳 ${brlFromCents(c0.l)} · ${Math.round(c0.p*100)}%</div>
+        <div class="mgd" title="💳 cartão com cupom">cupom −5% ${brlFromCents(c5.l)}·${Math.round(c5.p*100)}% · −10% ${brlFromCents(c10.l)}·${Math.round(c10.p*100)}%</div>`:''}
         <button class="sw ${p.ativo===1?'on':''}" title="${p.ativo===2?'Em preview — clique para publicar':'Público na loja'}" data-act="toggle" data-key="${esc(p.key)}"></button>
         <div class="ops"><button data-act="openForm" data-key="${esc(p.key)}">Editar</button><button class="del" data-act="delProd" data-key="${esc(p.key)}" data-nome="${esc(p.nome)}">Excluir</button></div>
       </div>
-    </div>`).join('')||'<div class="empty">Nenhum produto. Crie o primeiro.</div>';
+    </div>`;}).join('');
+  document.getElementById('prodList').innerHTML=bar+(rows||'<div class="empty">Nenhum produto. Crie o primeiro.</div>');
 }
 async function toggle(key){
   try{const r=await api('/api/admin/products/'+key+'/ativo',{method:'PATCH'});

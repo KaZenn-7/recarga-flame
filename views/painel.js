@@ -61,6 +61,8 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
 .pinact{opacity:.55}
 .prow .mg{font-size:12px;color:var(--green);margin-top:-4px;font-weight:600;white-space:nowrap}.prow .mg.low{color:var(--gold)}.prow .mg.neg{color:var(--red)}
 .prow .mgd{font-size:11px;color:var(--mut);margin-top:-3px;text-align:right;line-height:1.35}
+.mgbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:var(--mut)}
+.mgbar .mgt{border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:7px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}.mgbar .mgt.on{color:var(--txt);border-color:var(--orange)}
 .mgprev{font-size:12.5px;color:var(--green);margin:-4px 0 12px;font-weight:600;min-height:16px}.mgprev.low{color:var(--gold)}.mgprev.neg{color:var(--red)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .chips button{flex-shrink:0;border:1px solid var(--line);background:var(--panel);color:var(--mut);font:inherit;font-size:13px;font-weight:600;padding:7px 11px;border-radius:99px;cursor:pointer}
