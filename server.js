@@ -1328,17 +1328,18 @@ app.use((err, req, res, next) => {
 // o pagamento em andamento terminar (autopay='paying') e só então sai. Sem isso, um reinício no meio do pagamento
 // vira "incerto". Teto de espera: STOP_MAX_MS (o kill_timeout do pm2 precisa ser maior).
 let stopping = false;
-const STOP_MAX_MS = 25_000;
+const STOP_MAX_MS = 100_000; // cobre um pagamento de cartão em curso (~60-90s); o kill_timeout do pm2 precisa ser maior
 const payingNow = () => db.prepare("SELECT COUNT(*) n FROM orders WHERE autopay='paying'").get().n;
+const emAndamento = () => payingNow() + portaCEmCurso.size; // Stars (coluna autopay) + cartão em curso (Set em memória)
 async function gracefulStop({ exit = (c) => process.exit(c), maxMs = STOP_MAX_MS, stepMs = 250, server } = {}) {
   if (stopping) return;
   stopping = true;
   server?.close();
   const t0 = Date.now();
-  let n = payingNow();
-  if (n) console.log(`Desligando: esperando ${n} pagamento(s) em andamento…`);
-  while (n && Date.now() - t0 < maxMs) { await new Promise((r) => setTimeout(r, stepMs)); n = payingNow(); }
-  if (n) console.error(`Desligando com ${n} pagamento(s) ainda em andamento (viram "incerto" ao subir)`);
+  let n = emAndamento();
+  if (n) console.log(`Desligando: esperando ${n} pagamento(s) em andamento (Stars+cartão)…`);
+  while (n && Date.now() - t0 < maxMs) { await new Promise((r) => setTimeout(r, stepMs)); n = emAndamento(); }
+  if (n) console.error(`Desligando com ${n} pagamento(s) ainda em andamento`);
   else console.log('Desligando: nenhum pagamento em andamento');
   exit(0);
 }
