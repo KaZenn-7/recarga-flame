@@ -327,15 +327,21 @@ const setMotivo = (id, m) => db.prepare('UPDATE orders SET manual_motivo=? WHERE
 const isSnowfall = (o) => PRODUCTS[o.product]?.tipo === 'snowfall';
 async function notifyPaidSnowfall(o) {
   const prod_code = o.prod_code || PRODUCTS[o.product]?.code;
+  const revisar = riskOf(o).length && !o.approved_at;
+  // AUTO (modo do painel ≥ 1, elegível, sem REVISAR): cria a cobrança + extrai o QR + paga DENTRO da fila,
+  // só na VEZ do pedido — assim o QR é fresco na hora de pagar (nada de pré-criar e expirar esperando a fila).
+  if (cardElegivel(o) && !revisar) {
+    const r = await entregarPorCartao(o); // sem nspk/paymentUrl → entregarCartao cria cobrança fresca quando for a vez
+    if (r.ok || r.emCurso) return;
+    // falhou de verdade: a cobrança fica aberta ~60min; Snowfall é card-only, então avisa p/ tratar manual
+    tgSend(`💳 Snowfall #${o.id} · ${o.prod_nome || o.product} · ID ${o.game_id}: pagamento por cartão ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}). Card-only — trate manual; o botão Porta C tenta de novo quando a cobrança liberar.`, 'pedidos').catch(() => {});
+    return;
+  }
+  // SEMI-AUTO (auto desligado) ou REVISAR: cria o QR e manda pro operador pagar manual
   if (env.SNOWFALL_PORTA_C === '1') {
     try {
       const rec = await snowfall.iniciarEntrega({ ...o, prod_code });
       db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ porta_c: { nspk: rec.nspk, paymentUrl: rec.paymentUrl, rub: rec.rub } }), o.id);
-      // Auto-pagamento por cartão (modo do painel ≥ 1). Sem isso, o QR fica para pagamento manual. REVISAR espera aprovação.
-      if (rec.nspk && cardElegivel(o) && !(riskOf(o).length && !o.approved_at)) {
-        const r = await entregarPorCartao(o, { nspk: rec.nspk, paymentUrl: rec.paymentUrl });
-        if (!r.ok && !r.emCurso) tgSend(`💳 Snowfall #${o.id}: pagamento automático ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — pague o QR acima manualmente.`, 'pedidos').catch(() => {});
-      }
       return;
     } catch (e) { tgSend(`⚠️ Snowfall #${o.id}: falha ao criar cobrança Porta C (${String(e?.message).slice(0, 120)}). Tratar manual.`, 'pedidos'); }
   }
