@@ -52,12 +52,31 @@ async function criarCobranca(gameId, cardCode) {
     return j.success ? { ok: true, amount: j.data.amount, paymentUrl: j.data.paymentUrl } : { ok: false, msg: j.message || r.status };
   } catch (e) { return { ok: false, msg: e.message }; }
 }
+// --- QR SBP direto da API da AuraPay (rápido e confiável; sem Chrome headless) ---
+// Fluxo da página: POST /invoice/{id}/fingerprint  ->  POST /invoice/{id}/process {service_id:'sbp'}
+//   -> data.payment.payment_data.payment_link = qr.nspk.ru, + expires_in (validade do QR ~= vida da fatura).
+// O /process cunha o QR UMA vez por fatura (depois responde "já existe"); por isso só chamamos na hora de pagar.
+const AURA_API = 'https://api.aurapay.tech/api/v2/pay-form/invoice';
+const AURA_H = { accept: 'application/json', 'content-type': 'application/json', origin: 'https://payform.aurapay.tech', referer: 'https://payform.aurapay.tech/' };
+const AURA_FP = { browser_data: { java_enabled: false, platform: 'iPhone', language: 'ru-RU', languages: ['ru-RU'], timezone: 'Europe/Moscow', timezone_offset: -180, screen_width: 390, screen_height: 844, screen_resolution: '390x844', available_screen_resolution: '390x844', window_width: 390, window_height: 844, color_depth: 24, touch_support: true, plugins_support: false, hardware_concurrency: 4, product_sub: '20030107', cookie_enabled: true, do_not_track: false, product: 'Gecko', vendor: 'Apple Computer, Inc.', device_memory: 8, battery: true, canvas_hash: 'x' } };
+const invId = (u) => (String(u || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [null])[0];
+async function apiQr(paymentUrl) {
+  const inv = invId(paymentUrl); if (!inv) return null;
+  try {
+    await fetch(`${AURA_API}/${inv}/fingerprint`, { method: 'POST', headers: AURA_H, body: JSON.stringify(AURA_FP) }).catch(() => {});
+    const r = await fetch(`${AURA_API}/${inv}/process`, { method: 'POST', headers: AURA_H, body: JSON.stringify({ service_id: 'sbp' }) });
+    const link = (await r.json())?.data?.payment?.payment_data?.payment_link;
+    return (link && /qr\.nspk\.ru/.test(link)) ? link : null;
+  } catch { return null; }
+}
 async function extrairNspk(paymentUrl, tentativas = 3) {
   for (let i = 0; i < tentativas; i++) {
-    const r = await run(['aura-mini/extract-nspk.mjs', paymentUrl], 45000);
+    const link = await apiQr(paymentUrl); // 1º: API direta (rápida, sem flakiness)
+    if (link) return link;
+    const r = await run(['aura-mini/extract-nspk.mjs', paymentUrl], 45000); // fallback: scraping headless
     const m = r.stdout.match(/https:\/\/qr\.nspk\.ru\/[A-Z0-9]+/);
     if (m) return m[0];
-    if (i < tentativas - 1) await sleep(1500); // extração headless é flaky: tenta de novo
+    if (i < tentativas - 1) await sleep(1500);
   }
   return null;
 }
