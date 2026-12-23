@@ -131,7 +131,7 @@ function starsShortMsg() {
 // paid → delivered (painel ou Telegram): e-mail ao cliente + atualiza o aviso. true se mudou.
 // via: 'auto' (sem toque) | 'toque' (1 toque) | 'aprovado' (aprovar e pagar) | 'painel'/'telegram' (manual)
 function markDelivered(id, via, extras = []) {
-  const tipo = ['auto', 'toque', 'aprovado'].includes(via) ? via : 'manual';
+  const tipo = ['auto', 'toque', 'aprovado', 'porta_c'].includes(via) ? via : 'manual';
   const r = db.prepare("UPDATE orders SET status='delivered', delivered_at=CURRENT_TIMESTAMP, entrega_via=? WHERE id=? AND status='paid'").run(tipo, id);
   if (!r.changes) return false;
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(id);

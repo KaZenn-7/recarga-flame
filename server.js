@@ -74,6 +74,7 @@ function loadProducts() {
     PRODUCTS[r.key] = {
       nome: r.nome, cents: r.cents, stars: r.stars, code: r.code,
       tipo: r.tipo || '', niveis: r.niveis || 0,
+      card_code: r.card_code || '', usdt: r.usdt || 0, // cartão (Porta C): elegibilidade + custo real p/ comissão
       img: r.img || `/img/${r.key}.webp`, ativo: r.ativo | 0, sort: r.sort, // 0=inativo, 1=público, 2=preview (só admin)
     };
   }
