@@ -404,8 +404,11 @@ async function entregarPorCartao(o, { nspk = null } = {}) {
 }
 // Tentativa no fluxo AUTOMÁTICO (chamada pelo entregaAuto do autopay). null = cartão não se aplica → Stars primário.
 async function tentarCartao(o) {
-  if (!cardFirstOn() || !cardElegivel(o)) return null;
+  const diag = (m) => { try { fs.appendFileSync('data/card-diag.log', `${new Date().toISOString()} #${o.id} ${o.product} ${m}\n`); } catch { /* */ } };
+  if (!cardFirstOn() || !cardElegivel(o)) { diag(`SKIP->stars (cardFirstOn=${cardFirstOn()} cardElegivel=${cardElegivel(o)} cardMode=${cardMode()} portaC=${portaCDisponivel()} pausado=${cartaoPausado()})`); return null; }
+  diag('tentando cartao...');
   const r = await entregarPorCartao(o);
+  diag(`resultado ${JSON.stringify({ ok: r.ok, paused: r.paused, emCurso: r.emCurso, why: r.why, status: r.result && r.result.status })}`);
   if (r.ok) return { ok: true };
   if (r.emCurso) return { ok: false, skipStars: true }; // já rodando p/ este pedido → não duplica
   tgSend(`💳→⭐ #${o.id}: cartão ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — indo pro Stars.`, 'alertas').catch(() => {});
