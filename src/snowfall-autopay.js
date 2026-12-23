@@ -34,7 +34,7 @@ export async function pagarPortaC(nspk, { pay = true } = {}) {
   const d = await run(['--env-file=aura-mini/aura.env', 'aura-mini/discover.mjs'], 60000);
   if (!/initData bytes/.test(d.stdout)) return { status: 'error', msg: 'discover falhou: ' + (d.stderr || (d.err && d.err.message) || '').slice(0, 160) };
   // 2) pagar (ou preview)
-  const p = await run(['aura-mini/pay.mjs', nspk, ...(pay ? ['--pay'] : [])], 160000);
+  const p = await run(['aura-mini/pay.mjs', nspk, ...(pay ? ['--pay'] : [])], 210000); // 40s espera do lock + até ~130s de pagamento
   const m = p.stdout.match(/RESULT (\{.*\})/);
   if (!m) return { status: 'error', msg: 'pay sem RESULT: ' + (p.stderr || p.stdout || (p.err && p.err.message) || '').slice(0, 160) };
   try { return JSON.parse(m[1]); } catch { return { status: 'error', msg: 'RESULT inválido' }; }

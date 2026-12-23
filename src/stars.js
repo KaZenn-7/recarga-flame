@@ -181,7 +181,7 @@ const fcLine = (f) => {
 const starNow = () => STAR_NOW;
 
 // rotas do painel (registradas pelo server.js na posição de antes; dependem do autopay, criado depois)
-function rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24 }) {
+function rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24, cardInfo }) {
   function starsInfo() {
     const { s: saldo, n, real } = starsEff();
     const movs = db.prepare('SELECT * FROM stars_ledger ORDER BY id DESC LIMIT 40').all().map((m) => ({
@@ -196,7 +196,8 @@ function rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayM
     return { configurado: n > 0, saldo, fila: starsFila(), low: STARS_LOW, movs,
       custoMedio: c.st ? c.c / c.st / 100 : null, custoConfig: STAR_COST, custoAtual: STAR_NOW, taxaMP: MP_FEE, previsao: starsForecast(), custoFonte: STAR_INFO.fonte, compras,
       real: realOn() ? { ativo: real, at: REAL.at || null, err: REAL.err, manual: starsSaldo().s } : null,
-      autopay: chkOn() ? { on: autopayOn(), mode: autopayMode(), max: autopayMax(), dia: autopayDay(), usado24h: autopay24() } : null };
+      autopay: chkOn() ? { on: autopayOn(), mode: autopayMode(), max: autopayMax(), dia: autopayDay(), usado24h: autopay24() } : null,
+      card: cardInfo ? cardInfo() : null };
   }
   app.get('/api/admin/stars', admin, async (req, res) => {
     if (realOn() && !realFresh()) await syncStarsReal(); // lê se a última leitura envelheceu

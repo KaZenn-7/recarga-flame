@@ -202,6 +202,25 @@ function renderStars(){
     };
     lims.appendChild(sv);row.appendChild(lims);B.appendChild(row);
   }
+  if(STARS.card){
+    const C=STARS.card,row=el('div','aprow'),tx=el('div');
+    tx.appendChild(el('b',null,'Entrega com cartão (Porta C)'));
+    tx.appendChild(el('span',null,!C.pronto?'conta do cartão não configurada':('float '+(C.float==null?'?':C.float+' USDT')+' · mín '+C.min+' USDT'+(C.pausado?' · ⏸ pausado (recusas recentes)':''))));
+    const seg=el('div','seg');
+    [['0','Desligado'],['1','Só Snowfall'],['2','Tudo no cartão']].forEach(function(m){
+      const bt=el('button',C.mode===m[0]?'on':'',m[1]);
+      if(!C.pronto&&m[0]!=='0')bt.disabled=true;
+      bt.onclick=async function(){
+        if(C.mode===m[0])return;
+        if(m[0]==='2'&&!confirm('Cartão PRIMÁRIO para todos os produtos?\n\nTodo pedido acima do piso tenta pagar por cartão (SBP) primeiro; só vai pro Stars se o cartão der erro. O cartão é serial (~1/min): numa rajada a entrega pode atrasar alguns minutos. 1.000 coins e itens sem código seguem no Stars.'))return;
+        if(m[0]==='1'&&!confirm('Usar cartão só para o Snowfall?\n\nO Snowfall (que não aceita Stars) passa a pagar sozinho por cartão. O resto da loja continua no Stars.'))return;
+        try{await api('/api/admin/card',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:m[0]})});await loadStars();refreshOrders(false);}catch(e){alert(e.message);}
+      };
+      seg.appendChild(bt);
+    });
+    row.style.flexDirection='column';row.style.alignItems='stretch';
+    row.appendChild(tx);row.appendChild(seg);B.appendChild(row);
+  }
   const a=el('div','sacts');
   const b0=el('button','pri','1 · Comprei USDT');b0.onclick=addUsdt;a.appendChild(b0);
   const b1=el('button','pri','2 · Comprei Stars');b1.onclick=addRecarga;

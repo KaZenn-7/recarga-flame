@@ -316,7 +316,8 @@ const _setAssinaturaCanceler = (fn) => { assinaturaCanceler = fn || cancelarAssi
 const { pausado, vigiaPagamentos, resolverIncerto, conferirAtraso, provaCobranca, chkOn, _setInvoiceChecker, _setInvoicePayer, getSetting, setSetting, autopayMode, autopayOn, autoMode, autopayMax, autopayDay, autopay24, canAutopay, canApprove, carrinhoAprovavel, aprovarCarrinho, autopay, chkOf, chkLine, conferir, saldoLine } = initAutopay({ env, db, PRODUCTS, riskOf, starsOf, STARS_LOW, starsFila, REAL, starsEff, syncStarsReal,
   sessionDown, markDelivered, paidKeyboard: (o) => paidKeyboard(o), tgFalha: (...a) => tgFalha(...a), paidText: (o) => paidText(o),
   tgIncerto: (...a) => tgIncerto(...a), setMotivo: (...a) => setMotivo(...a), stopping: () => stopping, getPlayer, ticketNum, BP_NIVEIS, receiptOf: (m, e) => receiptChecker(m, e), starsTx: (q, e) => starsTxReader(q, e),
-  listarAssinaturas: (e) => assinaturasReader(e), cancelarAssinatura: (id, e) => assinaturaCanceler(id, e), tgSub: (m) => tgSend(m, 'sistema') });
+  listarAssinaturas: (e) => assinaturasReader(e), cancelarAssinatura: (id, e) => assinaturaCanceler(id, e), tgSub: (m) => tgSend(m, 'sistema'),
+  tentarCartao: (o) => tentarCartao(o) });
 // ---- Avisos de pedido no Telegram (mensagem, botões, edições, toques): src/telegram.js ----
 const { refundKb, tgDesbloqueado, paidKeyboard, handleTgUpdate, tgPoll, paidText, tgEntregue, tgAviso, notifyPaid, tgIncerto, tgFalha } = initAvisos({ db, riskOf, podeReembolsar, reembolsar, bloqAuto, brlTxt, donateLink, starsOf, starsShortMsg, markDelivered, canAutopay, canApprove, carrinhoAprovavel, aprovarCarrinho, autopay, chkOf, chkLine, conferir, saldoLine });
 // por que este pedido não foi entregue sozinho (guarda o 1º motivo; vira categoria no Analytics)
@@ -329,6 +330,11 @@ async function notifyPaidSnowfall(o) {
     try {
       const rec = await snowfall.iniciarEntrega({ ...o, prod_code });
       db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ porta_c: { nspk: rec.nspk, paymentUrl: rec.paymentUrl, rub: rec.rub } }), o.id);
+      // Auto-pagamento por cartão (modo do painel ≥ 1). Sem isso, o QR fica para pagamento manual. REVISAR espera aprovação.
+      if (rec.nspk && cardElegivel(o) && !(riskOf(o).length && !o.approved_at)) {
+        const r = await entregarPorCartao(o, { nspk: rec.nspk });
+        if (!r.ok && !r.emCurso) tgSend(`💳 Snowfall #${o.id}: pagamento automático ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — pague o QR acima manualmente.`, 'pedidos').catch(() => {});
+      }
       return;
     } catch (e) { tgSend(`⚠️ Snowfall #${o.id}: falha ao criar cobrança Porta C (${String(e?.message).slice(0, 120)}). Tratar manual.`, 'pedidos'); }
   }
@@ -337,8 +343,59 @@ async function notifyPaidSnowfall(o) {
 }
 // Snowfall nunca entra na conferência/entrega de Stars; o resto segue igual.
 function notifyPaidRouter(o) { return isSnowfall(o) ? notifyPaidSnowfall(o) : notifyPaid(o); }
-// poller: confirma entrega de Snowfall pela API da CF (owned) e marca entregue — só liga com a flag
+// poller: confirma entrega de Snowfall pela API da CF (owned) e marca entregue — ativo quando o Snowfall usa Porta C
 if (env.SNOWFALL_PORTA_C === '1') setInterval(() => snowfall.pollEntregas(markDelivered).catch(() => {}), 90_000).unref?.();
+
+// ---------- Entrega por CARTÃO (Porta C): fila serial (um dispositivo AuraWallet) + guarda por pedido + float ----------
+let cadeiaCartao = Promise.resolve();      // serializa pagamentos no app: um de cada vez ("sempre esperar o cartão")
+const portaCEmCurso = new Set();           // idempotência por pedido (não paga o mesmo 2×)
+const floatUsdt = () => { try { return JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data', 'aura-saldo.json'), 'utf8')).saldo ?? null; } catch { return null; } };
+// Modo do AUTO-PAGAMENTO por cartão (ao vivo pelo painel): '0' desligado · '1' só Snowfall · '2' cartão primário pra tudo.
+// É só o auto-pagamento: a criação do QR do Snowfall segue no SNOWFALL_PORTA_C. Default das env antigas (back-compat).
+const cardMode = () => getSetting('card_mode', env.CARD_FIRST === '1' ? '2' : env.SNOWFALL_AUTO_PAY === '1' ? '1' : '0');
+const cardAutoOn = () => cardMode() !== '0';   // auto-pagamento ligado (paga o QR pela conta secundária)
+const cardFirstOn = () => cardMode() === '2';  // cartão primário pra TODOS (Stars vira reserva)
+function cardElegivel(o) {                  // produto pode ser pago por cartão agora?
+  if (!cardAutoOn() || !portaCDisponivel()) return false;
+  const p = PRODUCTS[o.product] || {};
+  if (!p.card_code) return false;          // ex.: 1.000 coins (sem código) → Stars
+  const min = Number(getSetting('card_min_usdt', '0')) || 0;
+  if (min > 0 && (p.usdt || 0) > 0 && (p.usdt || 0) < min) return false; // abaixo do piso do rail
+  return true;
+}
+// Executa UM pagamento por cartão, serializado. Retorna {ok, result?, refunded?, paused?, emCurso?, why?}.
+async function entregarPorCartao(o, { nspk = null } = {}) {
+  const p = PRODUCTS[o.product] || {};
+  const cardCode = p.card_code || '';
+  if (!nspk && !cardCode) return { ok: false, why: 'sem card_code' };
+  const min = Number(getSetting('card_min_usdt', '0')) || 0;
+  if (!nspk && min > 0 && (p.usdt || 0) > 0 && (p.usdt || 0) < min) return { ok: false, why: `abaixo do mínimo (${p.usdt} < ${min} USDT)` };
+  if (cartaoPausado()) return { ok: false, paused: true, why: 'cartão pausado (disjuntor)' };
+  const fl = floatUsdt();
+  if (fl != null && (p.usdt || 0) > 0 && fl < (p.usdt || 0)) return { ok: false, why: `float insuficiente (${fl} < ${p.usdt} USDT)` };
+  if (portaCEmCurso.has(o.id)) return { ok: false, emCurso: true, why: 'já em curso' };
+  portaCEmCurso.add(o.id);
+  const task = cadeiaCartao.then(async () => {
+    try {
+      const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk });
+      let info = {}; try { info = JSON.parse(db.prepare('SELECT autopay_info FROM orders WHERE id=?').get(o.id)?.autopay_info || '{}'); } catch { /* */ }
+      db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } } }), o.id);
+      if (r.status === 'success') { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return { ok: true, result: r }; }
+      return { ok: false, result: r, refunded: !!r.refunded };
+    } finally { portaCEmCurso.delete(o.id); }
+  });
+  cadeiaCartao = task.catch(() => {}); // a fila sobrevive a um erro
+  return task;
+}
+// Tentativa no fluxo AUTOMÁTICO (chamada pelo entregaAuto do autopay). null = cartão não se aplica → Stars primário.
+async function tentarCartao(o) {
+  if (!cardFirstOn() || !cardElegivel(o)) return null;
+  const r = await entregarPorCartao(o);
+  if (r.ok) return { ok: true };
+  if (r.emCurso) return { ok: false, skipStars: true }; // já rodando p/ este pedido → não duplica
+  tgSend(`💳→⭐ #${o.id}: cartão ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — indo pro Stars.`, 'alertas').catch(() => {});
+  return { ok: false }; // erro real → entregaAuto cai pro Stars
+}
 function motivoCat(m) {
   const s = String(m || '');
   if (!s) return 'sem registro';
@@ -642,7 +699,7 @@ rotasLogin(app); // /login, /login/senha, /login/codigo, /logout: src/login.js
 
 function painelOrders() {
   const rows = db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
-  const autoPayOn = env.SNOWFALL_AUTO_PAY === '1' && portaCDisponivel(); // Porta C automática pronta?
+  const autoPayOn = cardAutoOn() && portaCDisponivel(); // Porta C automática pronta?
   const cardMin = Number(getSetting('card_min_usdt', '0')) || 0; // mínimo do cartão em USDT (0 = sem mínimo)
   // carrinho: posição de cada item ("2/3") e quantos itens dá para aprovar juntos
   const carIds = {};
@@ -678,32 +735,36 @@ app.get('/api/admin/orders', admin, (req, res) => res.json(painelOrders()));
 // Dormente sem SNOWFALL_AUTO_PAY=1. Frágil (UI do app) — auxílio ao operador; a entrega final é confirmada pelo poller (owned).
 app.post('/api/admin/orders/:id/porta-c', admin, async (req, res) => {
   if (!guard(req, res)) return;
-  if (env.SNOWFALL_AUTO_PAY !== '1') return res.status(403).json({ error: 'Porta C automática desligada (SNOWFALL_AUTO_PAY).' });
+  if (!cardAutoOn()) return res.status(403).json({ error: 'Cartão (Porta C) desligado — ligue no painel.' });
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
   if (!o || o.status !== 'paid') return res.status(409).json({ error: 'Pedido não está aguardando entrega.' });
-  const cardCode = PRODUCTS[o.product]?.card_code || '';
   const info = o.autopay_info ? JSON.parse(o.autopay_info) : {};
-  const nspk = info.porta_c && info.porta_c.nspk; // Snowfall: QR já pré-criado; outros: cria sob demanda via card_code
-  if (!nspk && !cardCode) return res.status(409).json({ error: 'Produto sem código de cartão (card_code).' });
-  const prodUsdt = PRODUCTS[o.product]?.usdt || 0;
-  const cardMin = Number(getSetting('card_min_usdt', '0')) || 0;
-  if (!nspk && cardMin > 0 && prodUsdt > 0 && prodUsdt < cardMin) return res.status(409).json({ error: `Abaixo do mínimo do cartão (${prodUsdt} < ${cardMin} USDT) — use Stars.` });
-  if (cartaoPausado()) { // disjuntor: muitas recusas recentes → não arrisca, cai no Stars
-    tgSend(`🧯 Cartão PAUSADO (muitas recusas recentes) — pedido #${o.id} indo pro Stars.`, 'alertas').catch(() => {});
-    if ((PRODUCTS[o.product]?.stars || 0) > 0) { const sr = await autopay(o.id).catch((e) => ({ ok: false, why: String((e && e.message) || e) })); return res.json({ ok: !!(sr && sr.ok), result: { status: 'skipped', msg: 'cartão pausado (disjuntor)' }, fallback: { via: 'stars', ...sr } }); }
-    return res.status(409).json({ error: 'Cartão pausado (muitas recusas). Tente mais tarde ou entregue manual.' });
-  }
-  const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk });
-  db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } } }), o.id);
-  if (r.status === 'success') { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return res.json({ ok: true, result: r }); }
-  // cartão recusado e estornado (nada debitado) + produto tem Stars → fallback automático para Stars
-  if (r.refunded && (PRODUCTS[o.product]?.stars || 0) > 0) {
+  const nspk = (info.porta_c && info.porta_c.nspk) || null; // Snowfall: QR pré-criado; outros: cria sob demanda
+  if (!nspk && !(PRODUCTS[o.product]?.card_code)) return res.status(409).json({ error: 'Produto sem código de cartão (card_code).' });
+  const temStars = (PRODUCTS[o.product]?.stars || 0) > 0;
+  const r = await entregarPorCartao(o, { nspk }); // mesma fila serial + float + guarda por pedido do fluxo automático
+  if (r.ok) return res.json({ ok: true, result: r.result });
+  if (r.emCurso) return res.status(409).json({ error: 'Entrega por cartão já em andamento para este pedido.' });
+  // recusado/estornado OU cartão pausado + produto tem Stars → fallback automático para Stars
+  if ((r.refunded || r.paused) && temStars) {
+    if (r.paused) tgSend(`🧯 Cartão PAUSADO (muitas recusas) — pedido #${o.id} indo pro Stars.`, 'alertas').catch(() => {});
     const sr = await autopay(o.id).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
-    return res.json({ ok: !!(sr && sr.ok), result: r, fallback: { via: 'stars', ...sr } });
+    return res.json({ ok: !!(sr && sr.ok), result: r.result || { status: r.paused ? 'skipped' : 'failed', msg: r.why }, fallback: { via: 'stars', ...sr } });
   }
-  res.json({ ok: false, result: r });
+  res.json({ ok: false, result: r.result || { status: 'error', msg: r.why } });
 });
-rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24 });
+// Modo do cartão (Porta C) — ligado/desligado ao vivo pelo painel, como o modo do autopay
+const cardInfo = () => ({ pronto: portaCDisponivel(), mode: cardMode(), min: Number(getSetting('card_min_usdt', '0')) || 0, float: floatUsdt(), pausado: cartaoPausado() });
+app.get('/api/admin/card', admin, (req, res) => res.json(cardInfo()));
+app.post('/api/admin/card', admin, (req, res) => {
+  if (!guard(req, res)) return;
+  const m = String(req.body?.mode ?? '');
+  if (!['0', '1', '2'].includes(m)) return res.status(400).json({ error: 'Modo inválido (0/1/2).' });
+  if (m !== '0' && !portaCDisponivel()) return res.status(400).json({ error: 'Conta secundária do cartão não configurada (aura-mini).' });
+  setSetting('card_mode', m);
+  res.json({ ok: true, ...cardInfo() });
+});
+rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24, cardInfo });
 // fiscal (Fase 1): compras de USDT, USDT gasto em Stars, relatório mensal — só painel, nada visível ao cliente
 const { fiscalTick, _setCotacao } = initFiscal({ env, db, app, admin, guard, tgSend, getSetting, setSetting, refreshStarCost });
 // extrato do Mercado Pago: às 8h30 procura retenção/devolução/contestação dos últimos 3 dias (src/extrato-mp.js)

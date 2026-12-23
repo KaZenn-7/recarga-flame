@@ -6,7 +6,7 @@ import { userConfig, checkInvoice, payInvoice, provaPeloSaldo, cobrancasCF } fro
 import { tgApi, orderDest, tgSend } from './telegram.js';
 
 // O corpo fica sem recuo extra de propósito: é o trecho original do server.js.
-export function initAutopay({ env, db, PRODUCTS, riskOf, starsOf, STARS_LOW, starsFila, REAL, starsEff, syncStarsReal, sessionDown, markDelivered, paidKeyboard, tgFalha, paidText, tgIncerto, setMotivo, stopping, getPlayer, ticketNum, BP_NIVEIS, receiptOf, starsTx, listarAssinaturas, cancelarAssinatura, tgSub }) {
+export function initAutopay({ env, db, PRODUCTS, riskOf, starsOf, STARS_LOW, starsFila, REAL, starsEff, syncStarsReal, sessionDown, markDelivered, paidKeyboard, tgFalha, paidText, tgIncerto, setMotivo, stopping, getPlayer, ticketNum, BP_NIVEIS, receiptOf, starsTx, listarAssinaturas, cancelarAssinatura, tgSub, tentarCartao }) {
 // ---------- Conferência da fatura no bot do CounterFlame (conta separada; NÃO paga) ----------
 // Compara com o pedido: valor em Stars (XTR) e nick da conta do ID. Nome do produto é só informativo
 // (o bot escreve "1 000 coins", a loja "1.000 Coins").
@@ -52,7 +52,7 @@ const autopay24 = () => db.prepare("SELECT * FROM orders WHERE autopay IN ('sent
 // Stars já comprometidas com pagamentos em andamento (ainda não saíram do saldo lido)
 const emCurso = (exceto) => db.prepare("SELECT * FROM orders WHERE autopay='paying' AND id<>?").all(exceto).reduce((a, o) => a + starsOf(o), 0);
 // pode pagar com 1 toque? { ok, why }
-function canAutopay(o) {
+function canAutopay(o, { skipSaldo = false } = {}) {
   if (stopping()) return { ok: false, why: 'loja reiniciando — tente de novo em 1 min' };
   if (!autopayOn()) return { ok: false, why: 'pagamento automático desligado' };
   if (sessionDown(REAL.err)) return { ok: false, why: 'sessão da conta separada caiu — refaça o login' };
@@ -67,9 +67,11 @@ function canAutopay(o) {
   const max = autopayMax(), dia = autopayDay();
   if (st > max) return { ok: false, why: `acima do teto por pedido (${max}★)` };
   if (autopay24() + st > dia) return { ok: false, why: `teto de ${dia}★ em 24h atingido` };
-  const sal = starsEff();
-  const livre = sal.s - emCurso(o.id);
-  if (sal.n && livre < st) return { ok: false, why: `saldo insuficiente (${livre}★ livres)` };
+  if (!skipSaldo) {
+    const sal = starsEff();
+    const livre = sal.s - emCurso(o.id);
+    if (sal.n && livre < st) return { ok: false, why: `saldo insuficiente (${livre}★ livres)` };
+  }
   return { ok: true };
 }
 // pedido em REVISAR que poderia ser pago se aprovado (conferência ✅, tetos, saldo, modo ligado)
@@ -413,6 +415,19 @@ async function entregaAuto(id, attempt = 1) {
       `🖐 Entrega MANUAL necessária ${head}: ${ck?.status === 'diverge' ? 'conferência não bateu' : 'conferência falhou'} — detalhes no aviso original.`);
     return;
   }
+  // travas anti-fraude primeiro, SEM exigir saldo de Stars (o cartão não gasta Stars)
+  const canNS = canAutopay(o, { skipSaldo: true });
+  if (!canNS.ok) {
+    setMotivo(id, canNS.revisar ? 'REVISAR: ' + riskOf(o)[0] : canNS.why);
+    tgFalha(id, `🖐 Entrega automática não feita: ${canNS.why} — entregue manualmente.`,
+      `🖐 Entrega MANUAL necessária ${head}: ${canNS.why} — detalhes no aviso original.`); return;
+  }
+  // CARTÃO primeiro (se habilitado e aplicável): fila serial; Stars só se o cartão der ERRO
+  if (tentarCartao) {
+    const cr = await tentarCartao(o);
+    if (cr && (cr.ok || cr.skipStars)) return; // entregue por cartão (ou já em curso) — não duplica no Stars
+  }
+  // Stars: primário (cartão não aplicável) ou reserva (cartão falhou) — agora exige saldo
   const can = canAutopay(o);
   if (!can.ok) {
     setMotivo(id, can.revisar ? 'REVISAR: ' + riskOf(o)[0] : can.why);
