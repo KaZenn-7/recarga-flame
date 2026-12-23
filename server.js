@@ -19,7 +19,7 @@ import { tgApi, tgSend, hhmmSP, initAvisos, orderDest, POLL } from './src/telegr
 import { initMercadoPago } from './src/mercadopago.js';
 import { initAutopay } from './src/autopay.js';
 import { initStars } from './src/stars.js';
-import { initFiscal } from './src/fiscal.js';
+import { initFiscal, usdtLivro } from './src/fiscal.js';
 import { initExtratoMp } from './src/extrato-mp.js';
 import { initCheckout } from './src/checkout.js';
 import { initCarrinho } from './src/carrinho.js';
@@ -982,10 +982,11 @@ function parseProduct(b) {
 }
 
 app.get('/api/admin/products', admin, (req, res) => {
+  const over = getSetting('usdt_brl', ''); // override manual opcional (setting)
+  const RB = Number(over) || (usdtLivro(db).custoMedio ? usdtLivro(db).custoMedio / 100 : 5.68); // R$/USDT: override ou custo médio real das compras de USDT
   const list = db.prepare('SELECT * FROM products ORDER BY sort, rowid').all()
     .map((r) => {
       const l = profitCents(r.cents, r.stars || 0); // com o custo ATUAL da Star
-      const RB = Number(getSetting('usdt_brl', '5.68')) || 5.68; // R$/USDT de aquisição
       const custoCartao = (r.usdt || 0) * RB * 100; // em centavos
       const starCost = r.cents - l; // custo em Stars (R$), p/ recalcular com desconto
       const d = (frac) => { const v = r.cents * (1 - frac); const ls = v - starCost, lc = r.usdt ? v - custoCartao : null; return { ls: Math.round(ls), ms: v ? ls / v : 0, lc: lc != null ? Math.round(lc) : null, mc: (lc != null && v) ? lc / v : null }; };
@@ -1344,6 +1345,21 @@ if (process.env.NODE_ENV !== 'test') {
   if (env.TG_BOT_TOKEN && env.TG_CHAT_ID) tgPoll(); // botões do aviso de pago
   if (realOn()) { syncStarsReal(true); setInterval(() => syncStarsReal(true), 5 * 60_000); } // saldo real a cada 5 min
   setInterval(summaryTick, 60_000); // resumo diário à 00h (do dia que terminou)
+  // Vigia: alerta quando um pedido fica PAGO e não entregue além de 25 min (rede de segurança dos dois canais)
+  const vigiaEntregaAvisados = new Set();
+  setInterval(() => {
+    try {
+      const presos = db.prepare(`SELECT id, nickname, game_id, prod_nome, product, (strftime('%s','now') - strftime('%s', paid_at)) AS seg
+        FROM orders WHERE status='paid' AND paid_at IS NOT NULL
+          AND paid_at < datetime('now','-25 minutes') AND paid_at > datetime('now','-24 hours')
+          AND (autopay IS NULL OR autopay NOT IN ('incerto','erro','paying','sent'))`).all();
+      for (const o of presos) {
+        if (vigiaEntregaAvisados.has(o.id)) continue;
+        vigiaEntregaAvisados.add(o.id);
+        tgSend(`⏰ PAGO e NÃO ENTREGUE há ${Math.round(o.seg / 60)} min\n#${o.id} · ${o.prod_nome || o.product} · ${o.nickname} · ID ${o.game_id}\nResolva no painel (entregar/estornar).`, 'alertas').catch(() => {});
+      }
+    } catch (e) { console.error('vigia entrega', e.message); }
+  }, 5 * 60_000).unref?.();
   // virada do mês: congela as faixas do mês fechado; 1º dia útil: comissões a pagar no Telegram
   setInterval(() => { try { freezeTick(); fechamentoTick(); lembreteDadosTick(); } catch (e) { console.error('fechamento', e.message); } }, 60_000);
   setInterval(() => { try { fiscalTick(); } catch (e) { console.error('fiscal', e.message); } }, 60_000); // dia 1º: relatório fiscal do mês anterior
