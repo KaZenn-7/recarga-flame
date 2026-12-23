@@ -411,8 +411,40 @@ async function tentarCartao(o) {
   diag(`resultado ${JSON.stringify({ ok: r.ok, paused: r.paused, emCurso: r.emCurso, why: r.why, status: r.result && r.result.status, refunded: r.refunded, motivo: (r.result && r.result.screen) ? String(r.result.screen).replace(/\s+/g, ' ').slice(0, 220) : null })}`);
   if (r.ok) return { ok: true };
   if (r.emCurso) return { ok: false, skipStars: true }; // já rodando p/ este pedido → não duplica
-  tgSend(`💳→⭐ #${o.id}: cartão ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}) — indo pro Stars.`, 'alertas').catch(() => {});
-  return { ok: false }; // erro real → entregaAuto cai pro Stars
+  if (r.paused) { // disjuntor: rail recusando em série → Stars direto (não adianta tentar manual)
+    tgSend(`💳→⭐ #${o.id}: cartão pausado (disjuntor) — indo pro Stars.`, 'alertas').catch(() => {});
+    return { ok: false };
+  }
+  const res = r.result || {};
+  const nspk = res.nspk || null;
+  if (!nspk) { // sem QR pra pagar manual → Stars direto
+    tgSend(`💳→⭐ #${o.id}: cartão falhou sem QR (${res.status || r.why || 'erro'}) — indo pro Stars.`, 'alertas').catch(() => {});
+    return { ok: false };
+  }
+  // RECUSA avulsa: avisa o operador com o motivo + QR pra tentar MANUAL; segura o Stars por 5 min
+  const motivo = res.screen ? ((String(res.screen).replace(/\s+/g, ' ').match(/estabelecimento recusou[^·]*|recusad[ao][^·]*|n[aã]o pago|nenhum valor foi debitado/i) || [])[0] || 'recusado pelo adquirente') : (r.why || 'recusado');
+  const pm = PRODUCTS[o.product] || {};
+  tgSend(`💳 CARTÃO RECUSADO · #${o.id} · ${pm.nome || o.product} · ID ${o.game_id} (${o.nickname})\n`
+    + `Motivo: ${motivo}\n`
+    + `⏱ ~5 min pra pagar o QR abaixo MANUALMENTE no AuraWallet; depois vai automático pro Stars.\n`
+    + `Se pagar manual, toque "Marcar entregue" no pedido (senão entrega em dobro).`, 'pedidos').catch(() => {});
+  tgSend(nspk, 'pedidos').catch(() => {}); // QR SBP em mensagem própria (fácil de copiar)
+  agendarStarsFallback(o.id);
+  return { ok: false, skipStars: true }; // segura o Stars; o timeout de 5 min cuida
+}
+// Após uma recusa de cartão: dá 5 min pro operador pagar o NSPK manual; se o pedido seguir 'paid', entrega por Stars.
+const STARS_FALLBACK_MS = 5 * 60_000;
+function agendarStarsFallback(id) {
+  const t = setTimeout(async () => {
+    try {
+      const o = db.prepare('SELECT status FROM orders WHERE id=?').get(id);
+      if (!o || o.status !== 'paid') return; // já entregue (manual/poller/painel) → não duplica
+      const r = await autopay(id, { via: 'auto' }).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
+      if (r && r.ok) tgSend(`⭐ #${id}: 5 min sem pagamento manual — entregue por Stars.`, 'pedidos').catch(() => {});
+      else tgSend(`⚠️ #${id}: Stars após recusa de cartão não saiu (${(r && r.why) || '?'}) — entregue na mão.`, 'alertas').catch(() => {});
+    } catch { /* */ }
+  }, STARS_FALLBACK_MS);
+  t.unref?.();
 }
 function motivoCat(m) {
   const s = String(m || '');
