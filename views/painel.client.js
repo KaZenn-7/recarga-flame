@@ -61,6 +61,7 @@ function card(o){
   if(o.status==='paid'&&!o.pc&&o.canPay&&o.canPay.ok)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="payNow" data-id="'+o.id+'">⭐ Pagar '+o.stars+'★</button>');
   else if(o.status==='paid'&&!o.pc&&o.canApprove&&o.car&&o.car.aprov>1)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="approveCar" data-id="'+o.id+'">✅ Aprovar carrinho ('+o.car.aprov+' itens)</button>');
   else if(o.status==='paid'&&!o.pc&&o.canApprove)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-pay" data-act="approveNow" data-id="'+o.id+'">✅ Aprovar e pagar</button>');
+  if(o.status==='paid'&&!o.pc&&o.autoPay&&o.cardCode)acts=acts.replace('<div class="acts">','<div class="acts"><button class="a-card" data-act="portaC" data-id="'+o.id+'">💳 Cartão</button>');
   const apb=o.pc?'':o.status!=='paid'?(o.ap==='incerto'?'<div class="chk">Pagamento automático ficou incerto — resolvido manualmente.</div>':''):
     o.ap==='incerto'?'<div class="chk diverge">🚨 Pagamento incerto: '+esc((o.apInfo&&o.apInfo.erro)||'')+'. <button class="rechk" data-act="verifyPay" data-id="'+o.id+'">🔍 verificar cobrança</button></div>':
     o.ap==='paying'?'<div class="chk wait">⏳ Pagando no bot…</div>':
@@ -539,6 +540,7 @@ function openForm(key){
   $$('f_stars').value=p?p.stars:''; $$('f_code').value=p?p.code:'';
   $$('f_tipo').value=p?(p.tipo||''):''; $$('f_niveis').value=p?(p.niveis||0):0;
   $$('f_img').value=p?(p.img||''):'';
+  $$('f_usdt').value=p?(p.usdt||0):''; $$('f_card').value=p?(p.card_code||''):'';
   $$('f_ativo').value=p?String(p.ativo):'1';
   $$('merr').textContent='';
   mgPrev();
@@ -564,6 +566,7 @@ async function saveForm(){
     cents:centsNum, stars:$$('f_stars').value||0, code:$$('f_code').value.trim(),
     tipo:$$('f_tipo').value, niveis:$$('f_niveis').value||0,
     img:$$('f_img').value.trim(), ativo:Number($$('f_ativo').value),
+    usdt:parseFloat($$('f_usdt').value)||0, card_code:$$('f_card').value.trim(),
   };
   try{
     if(editKey)await api('/api/admin/products/'+editKey,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});

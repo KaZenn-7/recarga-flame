@@ -24,7 +24,7 @@ import { initExtratoMp } from './src/extrato-mp.js';
 import { initCheckout } from './src/checkout.js';
 import { initCarrinho } from './src/carrinho.js';
 import * as snowfall from './src/snowfall.js';
-import { pagarPortaC, portaCDisponivel } from './src/snowfall-autopay.js';
+import { pagarPortaC, portaCDisponivel, entregarCartao } from './src/snowfall-autopay.js';
 
 const env = process.env;
 for (const k of ['MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET', 'ADMIN_USER', 'ADMIN_PASS', 'PUBLIC_URL']) {
@@ -663,7 +663,7 @@ function painelOrders() {
       paidTs: o.paid_at ? Date.parse(o.paid_at.replace(' ', 'T') + 'Z') : null,
       risk: o.status === 'paid' ? riskOf(o) : [],
       chk: o.status === 'paid' ? chkOf(o) : null, chkOn: chkOn(),
-      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall', autoPay: autoPayOn,
+      ap: o.autopay || null, apInfo: o.autopay_info ? JSON.parse(o.autopay_info) : null, pc: p.tipo === 'snowfall', autoPay: autoPayOn, cardCode: p.card_code || '', usdt: p.usdt || 0,
       canPay: o.status === 'paid' ? canAutopay(o) : null,
       canApprove: o.status === 'paid' ? canApprove(o) : false, approved: !!o.approved_at,
       blocked: orderBlocked(o),
@@ -680,13 +680,14 @@ app.post('/api/admin/orders/:id/porta-c', admin, async (req, res) => {
   if (env.SNOWFALL_AUTO_PAY !== '1') return res.status(403).json({ error: 'Porta C automática desligada (SNOWFALL_AUTO_PAY).' });
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
   if (!o || o.status !== 'paid') return res.status(409).json({ error: 'Pedido não está aguardando entrega.' });
-  if (PRODUCTS[o.product]?.tipo !== 'snowfall') return res.status(400).json({ error: 'Não é Snowfall.' });
+  const cardCode = PRODUCTS[o.product]?.card_code || '';
   const info = o.autopay_info ? JSON.parse(o.autopay_info) : {};
-  const nspk = info.porta_c && info.porta_c.nspk;
-  if (!nspk) return res.status(409).json({ error: 'Sem QR NSPK neste pedido (gere a cobrança primeiro).' });
-  const r = await pagarPortaC(nspk, { pay: true });
-  db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...info.porta_c, pago: { ...r, em: Date.now() } } }), o.id);
-  res.json({ ok: r.status === 'success', result: r }); // sucesso → o poller (owned) confirma a entrega
+  const nspk = info.porta_c && info.porta_c.nspk; // Snowfall: QR já pré-criado; outros: cria sob demanda via card_code
+  if (!nspk && !cardCode) return res.status(409).json({ error: 'Produto sem código de cartão (card_code).' });
+  const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk });
+  db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } } }), o.id);
+  if (r.status === 'success') markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]);
+  res.json({ ok: r.status === 'success', result: r });
 });
 rotasStars({ app, admin, guard, chkOn, autopayOn, autopayMode, autopayMax, autopayDay, autopay24 });
 // fiscal (Fase 1): compras de USDT, USDT gasto em Stars, relatório mensal — só painel, nada visível ao cliente
@@ -960,6 +961,9 @@ function parseProduct(b) {
   const tipo = ['', 'wildfire', 'arsenal', 'gold', 'prime', 'snowfall'].includes(b.tipo) ? b.tipo : '';
   const img = String(b.img || '').trim();
   const ativo = [0, 1, 2].includes(Number(b.ativo)) ? Number(b.ativo) : (b.ativo ? 1 : 0); // 0=inativo,1=público,2=preview
+  const usdt = Math.max(0, Number(b.usdt) || 0);          // custo em USDT via cartão/SBP (cotado no AuraWallet)
+  const card_code = String(b.card_code || '').trim();     // código de criação na CF (ex.: coins/1000); vazio = sem entrega por cartão
+  if (card_code && !/^[a-z]+\/[a-z0-9_]+$/i.test(card_code)) return { err: 'Código cartão inválido (ex.: coins/1000, snowfall/sf27_gold).' };
   if (!/^[a-z0-9_]{2,24}$/.test(key)) return { err: 'Chave inválida (use a-z, 0-9, _, 2-24 caracteres).' };
   if (!nome || nome.length > 60) return { err: 'Nome obrigatório (até 60 caracteres).' };
   if (!code || code.length > 40) return { err: 'Código do link obrigatório (até 40 caracteres).' };
@@ -969,7 +973,7 @@ function parseProduct(b) {
   if (img && !/^\/img\/[\w.-]+$/.test(img) && !/^https:\/\/[\w.-]+\/[\w./-]*$/.test(img)) {
     return { err: 'Imagem inválida: use /img/arquivo.webp ou uma URL https.' };
   }
-  return { key, nome, code, cents, stars, niveis, tipo, img, ativo };
+  return { key, nome, code, cents, stars, niveis, tipo, img, ativo, usdt, card_code };
 }
 
 app.get('/api/admin/products', admin, (req, res) => {
@@ -989,8 +993,8 @@ app.post('/api/admin/products', admin, (req, res) => {
     return res.status(409).json({ error: 'Já existe um produto com essa chave.' });
   }
   const maxSort = db.prepare('SELECT COALESCE(MAX(sort),-1) m FROM products').get().m;
-  db.prepare('INSERT INTO products (key,nome,cents,stars,code,tipo,niveis,img,ativo,sort) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(p.key, p.nome, p.cents, p.stars, p.code, p.tipo, p.niveis, p.img, p.ativo, maxSort + 1);
+  db.prepare('INSERT INTO products (key,nome,cents,stars,code,tipo,niveis,img,ativo,sort,usdt,card_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(p.key, p.nome, p.cents, p.stars, p.code, p.tipo, p.niveis, p.img, p.ativo, maxSort + 1, p.usdt, p.card_code);
   loadProducts();
   res.json({ ok: true });
 });
@@ -1001,8 +1005,8 @@ app.put('/api/admin/products/:key', admin, (req, res) => {
   if (!db.prepare('SELECT 1 FROM products WHERE key=?').get(key)) return res.status(404).json({ error: 'Produto não encontrado.' });
   const p = parseProduct({ ...req.body, key });
   if (p.err) return res.status(400).json({ error: p.err });
-  db.prepare('UPDATE products SET nome=?,cents=?,stars=?,code=?,tipo=?,niveis=?,img=?,ativo=? WHERE key=?')
-    .run(p.nome, p.cents, p.stars, p.code, p.tipo, p.niveis, p.img, p.ativo, key);
+  db.prepare('UPDATE products SET nome=?,cents=?,stars=?,code=?,tipo=?,niveis=?,img=?,ativo=?,usdt=?,card_code=? WHERE key=?')
+    .run(p.nome, p.cents, p.stars, p.code, p.tipo, p.niveis, p.img, p.ativo, p.usdt, p.card_code, key);
   loadProducts();
   res.json({ ok: true });
 });

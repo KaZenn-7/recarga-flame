@@ -321,6 +321,10 @@ main{max-width:620px;margin:0 auto;padding:6px 16px 48px}
     <div class="mgprev" id="f_mg"></div>
     <div class="fg"><label>Código do link Telegram</label><input id="f_code" placeholder="ex.: c_1000" autocomplete="off"><div class="hint">Vira s_&lt;código&gt;_&lt;ID&gt; no link do bot (Stars). Para Snowfall, é o offer_id da CF (ex.: sf27_gold).</div></div>
     <div class="frow">
+      <div class="fg"><label>Custo cartão (USDT)</label><input id="f_usdt" inputmode="decimal" placeholder="0" autocomplete="off"><div class="hint">Custo real pela Porta C (AuraWallet).</div></div>
+      <div class="fg"><label>Código cartão (CF)</label><input id="f_card" placeholder="ex.: coins/1000" autocomplete="off"><div class="hint">payment_type/item p/ pagar por cartão. Vazio = só Stars.</div></div>
+    </div>
+    <div class="frow">
       <div class="fg"><label>Tipo (regra de bloqueio)</label><select id="f_tipo">
         <option value="">Nenhum (Coins)</option>
         <option value="wildfire">Wildfire</option>

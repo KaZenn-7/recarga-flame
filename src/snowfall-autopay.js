@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AURA = path.join(ROOT, 'aura-mini');
 const NODE = process.execPath;
+const CF = process.env.CF_BASE || 'https://counterflame.com';
 
 const run = (args, timeout) => new Promise((resolve) => {
   execFile(NODE, args, { cwd: ROOT, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => resolve({ err, stdout: stdout || '', stderr: stderr || '' }));
@@ -37,4 +38,34 @@ export async function pagarPortaC(nspk, { pay = true } = {}) {
   const m = p.stdout.match(/RESULT (\{.*\})/);
   if (!m) return { status: 'error', msg: 'pay sem RESULT: ' + (p.stderr || p.stdout || (p.err && p.err.message) || '').slice(0, 160) };
   try { return JSON.parse(m[1]); } catch { return { status: 'error', msg: 'RESULT inválido' }; }
+}
+
+// card_code 'coins/1000' -> {payment_type:'coins', item:1000}; 'snowfall/sf27_gold' -> {payment_type, offer_id, item:1}
+function cardBody(code) { const [pt, v] = String(code || '').split('/'); if (!pt || !v) return null; const b = { payment_type: pt }; if (/^\d+$/.test(v)) b.item = Number(v); else { b.offer_id = v; b.item = 1; } return b; }
+async function consentV() { try { return (await (await fetch(CF + '/api/payments/prices')).json()).data?.consent?.version || null; } catch { return null; } }
+async function criarCobranca(gameId, cardCode) {
+  const body = cardBody(cardCode); if (!body) return { ok: false, msg: 'card_code inválido' };
+  const v = await consentV(); if (!v) return { ok: false, msg: 'sem consent version' };
+  try {
+    const r = await fetch(CF + '/api/payments/create', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ uid: String(gameId), consent: { v }, ...body }) });
+    const j = await r.json();
+    return j.success ? { ok: true, amount: j.data.amount, paymentUrl: j.data.paymentUrl } : { ok: false, msg: j.message || r.status };
+  } catch (e) { return { ok: false, msg: e.message }; }
+}
+async function extrairNspk(paymentUrl) { const r = await run(['aura-mini/extract-nspk.mjs', paymentUrl], 45000); const m = r.stdout.match(/https:\/\/qr\.nspk\.ru\/[A-Z0-9]+/); return m ? m[0] : null; }
+
+// Entrega por cartão (Porta C) para QUALQUER produto: usa o nspk pré-criado (Snowfall) ou cria sob demanda via card_code.
+export async function entregarCartao({ gameId, cardCode, nspk }) {
+  if (!portaCDisponivel()) return { status: 'error', msg: 'conta secundária não configurada' };
+  let rub = null;
+  if (!nspk) {
+    if (!cardCode) return { status: 'error', msg: 'produto sem card_code' };
+    const c = await criarCobranca(gameId, cardCode);
+    if (!c.ok) return { status: 'error', msg: 'create: ' + c.msg };
+    rub = c.amount;
+    nspk = await extrairNspk(c.paymentUrl);
+    if (!nspk) return { status: 'error', msg: 'extração NSPK falhou' };
+  }
+  const r = await pagarPortaC(nspk, { pay: true });
+  return { ...r, rub: r.rub || rub };
 }

@@ -176,6 +176,8 @@ CREATE INDEX IF NOT EXISTS events_dev ON events(dev, ev)`);
   email TEXT PRIMARY KEY COLLATE NOCASE, tentativas INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP
 )`);
   } },
+  // canal cartão/SBP: custo em USDT (cotado no AuraWallet) e código de criação da CF (ex.: coins/1000) por produto
+  { v: 10, nome: 'produto_cartao', up(db) { addCols(db, 'products', ['usdt REAL DEFAULT 0', "card_code TEXT DEFAULT ''"]); } },
 ];
 
 // Aplica as migrações pendentes, em ordem. Devolve a versão final.
