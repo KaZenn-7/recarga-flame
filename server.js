@@ -86,7 +86,7 @@ loadProducts();
 const { floorCents, profitCents, orderProfit, starNow, starsOf, STARS_LOW, refreshStarCost, starsFila, REAL, realOn, starsEff,
   syncStarsReal, sessionDown, _setStarsReader, starsShortMsg, markDelivered, starsForecast, fcLine, rotasStars } = initStars({ env, db, PRODUCTS,
   brlTxt: (c) => brlTxt(c), orderEv: (...a) => orderEv(...a), deliveredEmail: (o) => deliveredEmail(o), sendMail: (...a) => sendMail(...a), emailCarrinho: (cid) => emailCarrinho(cid),
-  tgEntregue: (...a) => tgEntregue(...a) });
+  tgEntregue: (...a) => tgEntregue(...a), custoCartaoCents: (o) => custoCartaoCents(o) });
 const normCode = (c) => String(c ?? '').trim().toUpperCase();
 // Códigos que o link curto nunca alcançaria: páginas, arquivos e rotas do site são resolvidos antes de /:code.
 const RESERVED_CODES = new Set(['API', 'WEBHOOK', 'PAINEL', 'LOGIN', 'LOGOUT', 'PARCEIRO', 'ADMIN', 'IMG',
@@ -350,6 +350,20 @@ if (env.SNOWFALL_PORTA_C === '1') setInterval(() => snowfall.pollEntregas(markDe
 let cadeiaCartao = Promise.resolve();      // serializa pagamentos no app: um de cada vez ("sempre esperar o cartão")
 const portaCEmCurso = new Set();           // idempotência por pedido (não paga o mesmo 2×)
 const floatUsdt = () => { try { return JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data', 'aura-saldo.json'), 'utf8')).saldo ?? null; } catch { return null; } };
+// Custo real do pedido pelo CARTÃO em centavos — ou null se o pedido não é custeado por cartão (usa Stars).
+// Snowfall não tem Stars: SEMPRE custeado pelo cartão (anula as Stars inexistentes). Demais: só quando entregue por cartão.
+function custoCartaoCents(o) {
+  const p = PRODUCTS[o.product] || {};
+  let usdt = null;
+  let info = {}; try { info = o.autopay_info ? JSON.parse(o.autopay_info) : {}; } catch { /* */ }
+  const pago = info && info.porta_c && info.porta_c.pago;
+  if (pago && pago.status === 'success' && pago.usdt != null) usdt = Number(pago.usdt);  // USDT realmente debitado
+  else if (p.tipo === 'snowfall' && p.usdt) usdt = p.usdt;                                // Snowfall: custo do produto (sem Stars)
+  if (!(usdt > 0)) return null;
+  let RB = 5.68;
+  try { RB = Number(getSetting('usdt_brl', '')) || (usdtLivro(db).custoMedio ? usdtLivro(db).custoMedio / 100 : 5.68); } catch { /* */ }
+  return usdt * RB * 100;
+}
 // Modo do AUTO-PAGAMENTO por cartão (ao vivo pelo painel): '0' desligado · '1' só Snowfall · '2' cartão primário pra tudo.
 // É só o auto-pagamento: a criação do QR do Snowfall segue no SNOWFALL_PORTA_C. Default das env antigas (back-compat).
 const cardMode = () => getSetting('card_mode', env.CARD_FIRST === '1' ? '2' : env.SNOWFALL_AUTO_PAY === '1' ? '1' : '0');

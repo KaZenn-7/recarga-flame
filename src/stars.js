@@ -4,7 +4,7 @@
 import { userConfig, readStarsBalance } from '../tg-user.js';
 import { tgSend } from './telegram.js';
 
-export function initStars({ env, db, PRODUCTS, brlTxt, orderEv, deliveredEmail, sendMail, emailCarrinho, tgEntregue }) {
+export function initStars({ env, db, PRODUCTS, brlTxt, orderEv, deliveredEmail, sendMail, emailCarrinho, tgEntregue, custoCartaoCents }) {
 // Custos para o piso de preço e o cálculo do lucro (configuráveis no .env).
 // Custo por Star: calculado das COMPRAS de Stars registradas (ver refreshStarCost); STAR_COST_BRL é só o valor
 // inicial, usado enquanto não houver compra registrada. Cada pedido congela o custo da hora da venda (orders.star_cost).
@@ -15,7 +15,11 @@ const costCents = (stars, cost = STAR_NOW) => stars * cost * 100;
 // menor preço que ainda cobre Stars + taxa do MP: final*(1-fee) >= custo
 const floorCents = (stars) => Math.ceil(costCents(stars) / (1 - MP_FEE));
 const profitCents = (cents, stars, cost = STAR_NOW) => cents - costCents(stars, cost) - cents * MP_FEE;
-const orderProfit = (o) => profitCents(o.cents, o.prod_stars || 0, o.star_cost ?? STAR_COST);
+const orderProfit = (o) => {
+  const cc = custoCartaoCents ? custoCartaoCents(o) : null; // custo real pelo cartão: Snowfall (sem Stars) ou pedido entregue por cartão
+  if (cc != null) return o.cents - cc - o.cents * MP_FEE;   // anula as Stars inexistentes do Snowfall; usa o custo USDT real
+  return profitCents(o.cents, o.prod_stars || 0, o.star_cost ?? STAR_COST);
+};
 const starsOf = (o) => o.prod_stars || PRODUCTS[o.product]?.stars || 0;
 // ---------- Saldo de Stars (livro-caixa manual) ----------
 // O saldo real da conta do operador não é legível por API (Bot API só vê o saldo do bot; ler a conta
