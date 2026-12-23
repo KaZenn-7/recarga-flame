@@ -62,17 +62,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Entrega por cartão (Porta C) para QUALQUER produto: usa o nspk pré-criado (Snowfall) ou cria sob demanda via card_code.
 export async function entregarCartao({ gameId, cardCode, nspk }) {
   if (!portaCDisponivel()) return { status: 'error', msg: 'conta secundária não configurada' };
-  let rub = null;
+  let rub = null, paymentUrl = null;
   if (!nspk) {
     if (!cardCode) return { status: 'error', msg: 'produto sem card_code' };
     const c = await criarCobranca(gameId, cardCode);
     if (!c.ok) return { status: 'error', msg: 'create: ' + c.msg };
     rub = c.amount;
+    paymentUrl = c.paymentUrl; // id de pagamento da CF/AuraPay — prova p/ disputa
     nspk = await extrairNspk(c.paymentUrl);
     if (!nspk) return { status: 'error', msg: 'extração NSPK falhou' };
   }
   await sleep(1000 + Math.floor(Math.random() * 3000)); // jitter: evita rajada (gatilho anti-fraude)
   const r = await pagarPortaC(nspk, { pay: true });
   if (r.status !== 'success') FALHAS.push(Date.now()); // alimenta o disjuntor
-  return { ...r, rub: r.rub || rub };
+  // guarda as referências (paymentUrl da CF + QR SBP) p/ comprovar pagamento em caso de item não creditado
+  return { ...r, rub: r.rub || rub, paymentUrl, nspk };
 }
