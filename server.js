@@ -398,9 +398,15 @@ async function entregarPorCartao(o, { nspk = null, paymentUrl = null } = {}) {
   portaCEmCurso.add(o.id);
   const task = cadeiaCartao.then(async () => {
     try {
-      const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk, paymentUrl });
+      // Reaproveita uma fatura aberta recente já salva (<55min) p/ NÃO criar uma 2ª cobrança e bater na trava
+      // "fatura aberta 60 min" da CF. A fatura é reusada via paymentUrl (entregarCartao re-extrai um QR fresco dela).
+      let nspkUse = nspk, payUrlUse = paymentUrl;
+      if (!nspkUse && !payUrlUse) { try { const pc = JSON.parse(db.prepare('SELECT autopay_info FROM orders WHERE id=?').get(o.id)?.autopay_info || '{}').porta_c; if (pc && pc.paymentUrl && pc.criado && Date.now() - pc.criado < 55 * 60_000) payUrlUse = pc.paymentUrl; } catch { /* */ } }
+      const r = await entregarCartao({ gameId: o.game_id, cardCode, nspk: nspkUse, paymentUrl: payUrlUse });
       let info = {}; try { info = JSON.parse(db.prepare('SELECT autopay_info FROM orders WHERE id=?').get(o.id)?.autopay_info || '{}'); } catch { /* */ }
-      db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } } }), o.id);
+      const pc = { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } };
+      if (r.paymentUrl) { pc.paymentUrl = r.paymentUrl; if (!pc.criado) pc.criado = Date.now(); } // guarda a fatura aberta p/ os retries reusarem (evita 2º create)
+      db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: pc }), o.id);
       if (r.status === 'success') { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return { ok: true, result: r }; }
       return { ok: false, result: r, refunded: !!r.refunded };
     } finally { portaCEmCurso.delete(o.id); }

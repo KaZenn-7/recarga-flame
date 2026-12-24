@@ -94,7 +94,7 @@ export async function entregarCartao({ gameId, cardCode, nspk, paymentUrl = null
   if (paymentUrl) {
     // fatura já aberta (ex.: Snowfall) — re-extrai um QR NOVO dela (a fatura vive 60 min)
     nspk = await extrairNspk(paymentUrl);
-    if (!nspk) return { status: 'error', msg: 'extração NSPK falhou (fatura aberta)' };
+    if (!nspk) return { status: 'error', msg: 'extração NSPK falhou (fatura aberta)', paymentUrl };
   } else if (!nspk) {
     if (!cardCode) return { status: 'error', msg: 'produto sem card_code' };
     const c = await criarCobranca(gameId, cardCode);
@@ -102,7 +102,9 @@ export async function entregarCartao({ gameId, cardCode, nspk, paymentUrl = null
     rub = c.amount;
     paymentUrl = c.paymentUrl; // id de pagamento da CF/AuraPay — prova p/ disputa
     nspk = await extrairNspk(c.paymentUrl);
-    if (!nspk) return { status: 'error', msg: 'extração NSPK falhou' };
+    // devolve o paymentUrl mesmo se a extração do QR falhar: o chamador salva a fatura aberta e a
+    // próxima tentativa REUSA (re-extrai um QR dela) em vez de criar outra cobrança e bater na trava de 60 min.
+    if (!nspk) return { status: 'error', msg: 'extração NSPK falhou', paymentUrl, rub };
   }
   await sleep(1000 + Math.floor(Math.random() * 3000)); // jitter: evita rajada (gatilho anti-fraude)
   const r = await pagarPortaC(nspk, { pay: true });
