@@ -178,6 +178,8 @@ CREATE INDEX IF NOT EXISTS events_dev ON events(dev, ev)`);
   } },
   // canal cartão/SBP: custo em USDT (cotado no AuraWallet) e código de criação da CF (ex.: coins/1000) por produto
   { v: 10, nome: 'produto_cartao', up(db) { addCols(db, 'products', ['usdt REAL DEFAULT 0', "card_code TEXT DEFAULT ''"]); } },
+  // fallback de Stars durável a restart: prazo (ms epoch) p/ entregar por Stars após recusa de cartão; uma varredura periódica cuida
+  { v: 11, nome: 'stars_fb_at', up(db) { addCols(db, 'orders', ['stars_fb_at INTEGER']); } },
 ];
 
 // Aplica as migrações pendentes, em ordem. Devolve a versão final.

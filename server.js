@@ -409,48 +409,62 @@ async function entregarPorCartao(o, { nspk = null, paymentUrl = null } = {}) {
   return task;
 }
 // Tentativa no fluxo AUTOMÁTICO (chamada pelo entregaAuto do autopay). null = cartão não se aplica → Stars primário.
+// Recusa COM estorno (Falrom "recusou a conta", nenhum valor debitado) é transitória: retenta o cartão algumas vezes
+// (QR fresco a cada vez) antes de desistir — foi o que resolveu o #1690 na mão. Só depois segura/entrega por Stars.
+const CARD_RETRY_MAX = Number(env.CARD_RETRY_MAX || 3);
 async function tentarCartao(o) {
   const diag = (m) => { try { fs.appendFileSync('data/card-diag.log', `${new Date().toISOString()} #${o.id} ${o.product} ${m}\n`); } catch { /* */ } };
   if (!cardFirstOn() || !cardElegivel(o)) { diag(`SKIP->stars (cardFirstOn=${cardFirstOn()} cardElegivel=${cardElegivel(o)} cardMode=${cardMode()} portaC=${portaCDisponivel()} pausado=${cartaoPausado()})`); return null; }
-  diag('tentando cartao...');
-  const r = await entregarPorCartao(o);
-  diag(`resultado ${JSON.stringify({ ok: r.ok, paused: r.paused, emCurso: r.emCurso, why: r.why, status: r.result && r.result.status, refunded: r.refunded, motivo: (r.result && r.result.screen) ? String(r.result.screen).replace(/\s+/g, ' ').slice(0, 220) : null })}`);
-  if (r.ok) return { ok: true };
-  if (r.emCurso) return { ok: false, skipStars: true }; // já rodando p/ este pedido → não duplica
-  if (r.paused) { // disjuntor: rail recusando em série → Stars direto (não adianta tentar manual)
-    tgSend(`💳→⭐ #${o.id}: cartão pausado (disjuntor) — indo pro Stars.`, 'alertas').catch(() => {});
-    return { ok: false };
+  let r;
+  for (let n = 1; n <= CARD_RETRY_MAX; n++) {
+    diag(n === 1 ? 'tentando cartao...' : `retry cartao (estorno) ${n}/${CARD_RETRY_MAX}...`);
+    r = await entregarPorCartao(o);
+    diag(`resultado ${JSON.stringify({ try: n, ok: r.ok, paused: r.paused, emCurso: r.emCurso, why: r.why, status: r.result && r.result.status, refunded: r.refunded, motivo: (r.result && r.result.screen) ? String(r.result.screen).replace(/\s+/g, ' ').slice(0, 220) : null })}`);
+    if (r.ok) return { ok: true };
+    if (r.emCurso) return { ok: false, skipStars: true }; // já rodando p/ este pedido → não duplica
+    if (r.paused) { // disjuntor: rail recusando em série → Stars direto (não adianta insistir)
+      tgSend(`💳→⭐ #${o.id}: cartão pausado (disjuntor) — indo pro Stars.`, 'alertas').catch(() => {});
+      return { ok: false };
+    }
+    // recusa COM estorno (sem débito) e ainda há tentativa + disjuntor ok → retenta por cartão
+    if (r.refunded && n < CARD_RETRY_MAX && !cartaoPausado()) { await new Promise((s) => setTimeout(s, 2500)); continue; }
+    break;
   }
-  const res = r.result || {};
+  // esgotou as retentativas (ou falha sem estorno): avisa com QR pra tentar MANUAL e segura o Stars por 5 min (durável)
+  const res = (r && r.result) || {};
   const nspk = res.nspk || null;
   if (!nspk) { // sem QR pra pagar manual → Stars direto
-    tgSend(`💳→⭐ #${o.id}: cartão falhou sem QR (${res.status || r.why || 'erro'}) — indo pro Stars.`, 'alertas').catch(() => {});
+    tgSend(`💳→⭐ #${o.id}: cartão falhou sem QR (${res.status || (r && r.why) || 'erro'}) — indo pro Stars.`, 'alertas').catch(() => {});
     return { ok: false };
   }
-  // RECUSA avulsa: avisa o operador com o motivo + QR pra tentar MANUAL; segura o Stars por 5 min
-  const motivo = res.screen ? ((String(res.screen).replace(/\s+/g, ' ').match(/estabelecimento recusou[^·]*|recusad[ao][^·]*|n[aã]o pago|nenhum valor foi debitado/i) || [])[0] || 'recusado pelo adquirente') : (r.why || 'recusado');
+  const motivo = res.screen ? ((String(res.screen).replace(/\s+/g, ' ').match(/estabelecimento recusou[^·]*|recusad[ao][^·]*|n[aã]o pago|nenhum valor foi debitado/i) || [])[0] || 'recusado pelo adquirente') : ((r && r.why) || 'recusado');
   const pm = PRODUCTS[o.product] || {};
   tgSend(`💳 CARTÃO RECUSADO · #${o.id} · ${pm.nome || o.product} · ID ${o.game_id} (${o.nickname})\n`
-    + `Motivo: ${motivo}\n`
+    + `Motivo: ${motivo} (após ${CARD_RETRY_MAX} tentativas)\n`
     + `Pra tentar de novo por cartão, use o botão "💳 Cartão" no painel (gera um QR NOVO e paga). O QR abaixo EXPIRA em ~2 min.\n`
     + `Em ~5 min sem resolver, entrego por Stars. Se pagar manual, toque "Marcar entregue" (senão entrega em dobro).`, 'pedidos').catch(() => {});
   tgSend(nspk, 'pedidos').catch(() => {}); // QR SBP em mensagem própria (fácil de copiar)
   agendarStarsFallback(o.id);
-  return { ok: false, skipStars: true }; // segura o Stars; o timeout de 5 min cuida
+  return { ok: false, skipStars: true }; // segura o Stars; a varredura de 5 min cuida (durável a restart)
 }
-// Após uma recusa de cartão: dá 5 min pro operador pagar o NSPK manual; se o pedido seguir 'paid', entrega por Stars.
+// Após recusa de cartão: grava o prazo no BANCO (durável a restart) — varrerStarsFallback() entrega por Stars quando vencer.
 const STARS_FALLBACK_MS = 5 * 60_000;
 function agendarStarsFallback(id) {
-  const t = setTimeout(async () => {
-    try {
-      const o = db.prepare('SELECT status FROM orders WHERE id=?').get(id);
-      if (!o || o.status !== 'paid') return; // já entregue (manual/poller/painel) → não duplica
-      const r = await autopay(id, { via: 'auto' }).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
-      if (r && r.ok) tgSend(`⭐ #${id}: 5 min sem pagamento manual — entregue por Stars.`, 'pedidos').catch(() => {});
-      else tgSend(`⚠️ #${id}: Stars após recusa de cartão não saiu (${(r && r.why) || '?'}) — entregue na mão.`, 'alertas').catch(() => {});
-    } catch { /* */ }
-  }, STARS_FALLBACK_MS);
-  t.unref?.();
+  try { db.prepare('UPDATE orders SET stars_fb_at=? WHERE id=?').run(Date.now() + STARS_FALLBACK_MS, id); } catch { /* */ }
+}
+// Varredura (no boot + a cada 30s): entrega por Stars os pedidos cujo prazo pós-recusa venceu e seguem 'paid'.
+// Sobrevive a restart (o prazo está no banco). Claim atômico (zera stars_fb_at antes de agir) evita entrega dupla.
+async function varrerStarsFallback() {
+  let due = [];
+  try { due = db.prepare("SELECT id FROM orders WHERE status='paid' AND stars_fb_at IS NOT NULL AND stars_fb_at<=?").all(Date.now()); } catch { return; }
+  for (const { id } of due) {
+    try { db.prepare('UPDATE orders SET stars_fb_at=NULL WHERE id=?').run(id); } catch { continue; }
+    const o = db.prepare('SELECT status FROM orders WHERE id=?').get(id);
+    if (!o || o.status !== 'paid') continue; // já entregue (manual/painel/poller) nesse meio tempo
+    const r = await autopay(id, { via: 'auto' }).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
+    if (r && r.ok) tgSend(`⭐ #${id}: 5 min sem pagamento manual — entregue por Stars.`, 'pedidos').catch(() => {});
+    else tgSend(`⚠️ #${id}: Stars após recusa de cartão não saiu (${(r && r.why) || '?'}) — entregue na mão.`, 'alertas').catch(() => {});
+  }
 }
 function motivoCat(m) {
   const s = String(m || '');
@@ -1489,6 +1503,9 @@ if (process.env.NODE_ENV !== 'test') {
       }
     } catch (e) { console.error('vigia entrega', e.message); }
   }, 5 * 60_000).unref?.();
+  // fallback de Stars pós-recusa de cartão (durável a restart): pega o que venceu no boot e varre a cada 30s
+  varrerStarsFallback().catch(() => {});
+  setInterval(() => { varrerStarsFallback().catch(() => {}); }, 30_000).unref?.();
   // virada do mês: congela as faixas do mês fechado; 1º dia útil: comissões a pagar no Telegram
   setInterval(() => { try { freezeTick(); fechamentoTick(); lembreteDadosTick(); } catch (e) { console.error('fechamento', e.message); } }, 60_000);
   setInterval(() => { try { fiscalTick(); } catch (e) { console.error('fiscal', e.message); } }, 60_000); // dia 1º: relatório fiscal do mês anterior
