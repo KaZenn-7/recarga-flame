@@ -333,7 +333,14 @@ async function notifyPaidSnowfall(o) {
   if (cardElegivel(o) && !revisar) {
     const r = await entregarPorCartao(o); // sem nspk/paymentUrl → entregarCartao cria cobrança fresca quando for a vez
     if (r.ok || r.emCurso) return;
-    // falhou de verdade: a cobrança fica aberta ~60min; Snowfall é card-only, então avisa p/ tratar manual
+    // "fatura aberta 60 min": a CF só deixa UMA fatura Snowfall aberta por conta. Num carrinho com >1 item
+    // Snowfall pra mesma conta, o 1º abre a fatura e o 2º é recusado. NÃO desiste: retenta sozinho até liberar.
+    if (faturaAbertaErr(r)) {
+      tgSend(`💳⏳ Snowfall #${o.id} · ${o.prod_nome || o.product} · ID ${o.game_id}: a conta tem uma fatura aberta (provável outro item Snowfall do mesmo carrinho). Retentando o cartão automático até liberar.`, 'pedidos').catch(() => {});
+      agendarRetrySnowfall(o, 1);
+      return;
+    }
+    // falha real (não-transitória): a cobrança fica aberta ~60min; Snowfall é card-only, então avisa p/ tratar manual
     tgSend(`💳 Snowfall #${o.id} · ${o.prod_nome || o.product} · ID ${o.game_id}: pagamento por cartão ${r.paused ? 'pausado' : 'falhou'} (${r.result?.status || r.why || 'erro'}). Card-only — trate manual; o botão Porta C tenta de novo quando a cobrança liberar.`, 'pedidos').catch(() => {});
     return;
   }
@@ -413,6 +420,34 @@ async function entregarPorCartao(o, { nspk = null, paymentUrl = null } = {}) {
   });
   cadeiaCartao = task.catch(() => {}); // a fila sobrevive a um erro
   return task;
+}
+// "fatura aberta 60 min" da CF é TRANSITÓRIA: a conta já tem uma fatura Snowfall aberta — tipicamente OUTRO item
+// Snowfall do mesmo carrinho pra mesma conta (a CF só permite uma por vez). Em vez de desistir e exigir trato
+// manual, retenta o auto-pagamento até liberar (~até 70 min), reusando a fila serial e a guarda por pedido.
+const snowRetry = new Map(); // o.id -> timer (não agenda em duplicidade)
+function faturaAbertaErr(r) {
+  const m = `${(r && (r.result?.msg || r.why)) || ''}`;
+  return /открыт|уже оплачен|ждёт оплаты|60 мин|открытому|fatura aberta/i.test(m);
+}
+function agendarRetrySnowfall(o, tentativa) {
+  if (tentativa > 15 || snowRetry.has(o.id)) return;
+  const atraso = tentativa === 1 ? 90_000 : 5 * 60_000; // 1ª logo (o irmão pode ter só acabado), depois a cada 5 min
+  const t = setTimeout(async () => {
+    snowRetry.delete(o.id);
+    try {
+      const cur = db.prepare('SELECT status FROM orders WHERE id=?').get(o.id);
+      if (!cur || cur.status === 'delivered') return; // já resolvido (pago aqui ou confirmado pelo poller)
+      // já creditado na conta (ex.: Gold)? marca entregue SEM pagar de novo.
+      const offer = o.prod_code || PRODUCTS[o.product]?.code;
+      try { const ow = await snowfall.snowfallOwned(o.game_id, offer); if (ow && ow.owned === true) { markDelivered(o.id, 'porta_c', ['Snowfall já creditado na conta (sem novo pagamento)']); return; } } catch { /* */ }
+      const r = await entregarPorCartao(o);
+      if (r.ok || r.emCurso) return;
+      if (faturaAbertaErr(r)) { agendarRetrySnowfall(o, tentativa + 1); return; } // ainda travada: segue tentando
+      tgSend(`💳 Snowfall #${o.id} · ${o.prod_nome || o.product} · ID ${o.game_id}: cartão falhou após retries (${r.result?.status || r.why || 'erro'}). Trate manual.`, 'pedidos').catch(() => {});
+    } catch { agendarRetrySnowfall(o, tentativa + 1); }
+  }, atraso);
+  t.unref?.();
+  snowRetry.set(o.id, t);
 }
 // Tentativa no fluxo AUTOMÁTICO (chamada pelo entregaAuto do autopay). null = cartão não se aplica → Stars primário.
 // Recusa COM estorno (Falrom "recusou a conta", nenhum valor debitado) é transitória: retenta o cartão algumas vezes
@@ -1492,6 +1527,16 @@ if (process.env.NODE_ENV !== 'test') {
   process.on('unhandledRejection', (e) => erroNaoTratado('unhandledRejection', e));
   process.on('uncaughtException', (e) => { erroNaoTratado('uncaughtException', e, { forcar: true }); setTimeout(() => gracefulStop({ server, exit: (c) => process.exit(c || 1) }), 1500); });
   if (env.TG_BOT_TOKEN && env.TG_CHAT_ID) tgPoll(); // botões do aviso de pago
+  // Rearma o retry de Snowfall preso em "fatura aberta" após um restart (os timers em memória morrem no restart):
+  // pega pedidos Snowfall pagos, não entregues, das últimas ~70 min e volta a tentar o cartão (idempotente via guarda).
+  if (env.SNOWFALL_PORTA_C === '1') setTimeout(() => {
+    try {
+      for (const o of db.prepare(`SELECT * FROM orders WHERE status='paid' AND delivered_at IS NULL
+        AND paid_at > datetime('now','-70 minutes')`).all()) {
+        if (isSnowfall(o) && cardElegivel(o) && !(riskOf(o).length && !o.approved_at)) agendarRetrySnowfall(o, 1);
+      }
+    } catch { /* */ }
+  }, 15_000).unref?.();
   if (realOn()) { syncStarsReal(true); setInterval(() => syncStarsReal(true), 5 * 60_000); } // saldo real a cada 5 min
   setInterval(summaryTick, 60_000); // resumo diário à 00h (do dia que terminou)
   // Vigia: alerta quando um pedido fica PAGO e não entregue além de 25 min (rede de segurança dos dois canais)
