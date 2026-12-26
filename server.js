@@ -414,12 +414,32 @@ async function entregarPorCartao(o, { nspk = null, paymentUrl = null } = {}) {
       const pc = { ...(info.porta_c || {}), pago: { ...r, em: Date.now() } };
       if (r.paymentUrl) { pc.paymentUrl = r.paymentUrl; if (!pc.criado) pc.criado = Date.now(); } // guarda a fatura aberta p/ os retries reusarem (evita 2º create)
       db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info, porta_c: pc }), o.id);
-      if (r.status === 'success') { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return { ok: true, result: r }; }
+      if (r.status === 'success') {
+        // A pay.mjs decide "success" lendo a tela do PAGADOR (nossa carteira) — que pode dizer "pago" mesmo quando
+        // a transferência SBP NÃO liquida na fatura do merchant (item não creditado). Antes de marcar entregue,
+        // CONFIRMA no CounterFlame/AuraPay que a fatura virou 'paid'. Se não confirmar, NÃO entrega (evita o #1752).
+        const confirmada = await confirmarFaturaPaga(r.paymentUrl);
+        if (confirmada) { markDelivered(o.id, 'porta_c', [`Pago via cartão (Porta C): ${r.usdt || '?'} USDT`]); return { ok: true, result: r }; }
+        const info2 = (() => { try { return JSON.parse(db.prepare('SELECT autopay_info FROM orders WHERE id=?').get(o.id)?.autopay_info || '{}'); } catch { return {}; } })();
+        db.prepare('UPDATE orders SET autopay_info=? WHERE id=?').run(JSON.stringify({ ...info2, porta_c: { ...(info2.porta_c || {}), pago: { ...(info2.porta_c?.pago || {}), confirmada: false } } }), o.id);
+        tgSend(`🚨 #${o.id} · ${o.prod_nome || o.product} · ID ${o.game_id}: cartão deu "pago" (${r.usdt || '?'} USDT) mas a fatura do CounterFlame NÃO confirmou em ~30s. NÃO marquei entregue — pode ter saído USDT sem creditar. Verifique/reconcilie.`, 'pedidos').catch(() => {});
+        return { ok: false, result: { ...r, status: 'unconfirmed' }, unconfirmed: true };
+      }
       return { ok: false, result: r, refunded: !!r.refunded };
     } finally { portaCEmCurso.delete(o.id); }
   });
   cadeiaCartao = task.catch(() => {}); // a fila sobrevive a um erro
   return task;
+}
+// Confirma no merchant (CounterFlame/AuraPay) que a fatura foi paga de fato (state='paid'), não só pela tela do
+// pagador. Faz polling curto porque a liquidação SBP pode levar alguns segundos após o "pago" aparecer na carteira.
+async function confirmarFaturaPaga(paymentUrl, tentativas = 6, intervalo = 5000) {
+  if (!paymentUrl) return false; // sem como confirmar → trata como não confirmada (seguro)
+  for (let i = 0; i < tentativas; i++) {
+    try { if (await snowfall.faturaPaga(paymentUrl)) return true; } catch { /* */ }
+    if (i < tentativas - 1) await new Promise((s) => setTimeout(s, intervalo));
+  }
+  return false;
 }
 // "fatura aberta 60 min" da CF é TRANSITÓRIA: a conta já tem uma fatura Snowfall aberta — tipicamente OUTRO item
 // Snowfall do mesmo carrinho pra mesma conta (a CF só permite uma por vez). Em vez de desistir e exigir trato
